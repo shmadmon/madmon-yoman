@@ -432,6 +432,26 @@ function bState(b){return b.receiptSent&&b.paid?"receipt":(b.paid?"paid":((b.dep
 const STATE_LBL={receipt:"שולם ✓ נשלחה קבלה",paid:"שולם – טרם נשלחה קבלה",deposit:"שולם חלקית – יתרה פתוחה"};
 const PAY={transfer:{l:"העברה",i:"🏦"},cash:{l:"מזומן",i:"💵"},credit:{l:"אשראי",i:"💳"}};
 function payIcon(m){return m&&PAY[m]?PAY[m].i:""}
+/* ---------- SUMIT invoice (draft invoice+receipt) ---------- */
+function invoiceBox(b){const v=b.invoice;
+  if(!v)return `<button class="btn" id="dInvoice" style="width:100%;margin-top:10px;background:#fff;border:1.5px solid #2f63b0;color:#2f63b0">🧾 הוצאת חשבונית</button>`;
+  const link=v.url||"https://app.sumit.co.il/";
+  return `<div style="margin-top:10px;padding:10px 12px;border:1px solid #9fc0ea;background:#f3f8ff;border-radius:12px;font-size:14px">🧾 <b>טיוטת חשבונית מס-קבלה נוצרה בסאמיט</b>${v.at?" · "+dmy(v.at.slice(0,10)):""}
+    <div style="color:var(--muted);font-size:12.5px;margin-top:3px">נכנסים לסאמיט, בודקים ולוחצים "הפק".</div>
+    <div class="acts" style="margin-top:8px"><a class="btn sm" style="background:#2f63b0;color:#fff" href="${esc(link)}" target="_blank" rel="noopener">${v.url?"פתיחת הטיוטה":"פתיחת סאמיט"}</a><button class="btn sm" id="dInvAgain">יצירה מחדש</button></div></div>`}
+async function makeInvoice(id){
+  const b=bookings.get(id);if(!b)return;
+  if(!window.sbClient||!window.sbClient.functions){toast("הוצאת חשבונית עובדת רק באפליקציה המחוברת");return}
+  const btn=$("#dInvoice")||$("#dInvAgain");if(btn){btn.disabled=true;btn.textContent="יוצר טיוטה בסאמיט…"}
+  try{
+    const {data,error}=await window.sbClient.functions.invoke("sumit-invoice",{body:{booking:{...b,id,payments:paysOf(b)},unitName:unitName(b.unitId)}});
+    let r=data;if(error){try{r=await error.context.json()}catch(e){r=null}}
+    if(!r||!r.ok){toast("החשבונית לא נוצרה: "+((r&&r.message)||"אין חיבור לשרת – נסו שוב"));openDetails(id);return}
+    const cur=bookings.get(id)||b;
+    await saveBooking(id,{...cur,invoice:{documentId:r.documentId,documentNumber:r.documentNumber||null,customerId:r.customerId||null,url:r.url||null,at:new Date().toISOString(),draft:true},updatedAt:new Date().toISOString()});
+    toast("טיוטת חשבונית נוצרה בסאמיט ✓");openDetails(id);
+  }catch(e){console.error(e);toast("החשבונית לא נוצרה – נסו שוב");openDetails(id)}
+}
 function paysOf(b){if(Array.isArray(b.payments))return b.payments;
   const L=[],dep=Number(b.deposit)||0,tot=Number(b.total)||0;
   if(b.depositPaid&&dep>0)L.push({kind:"deposit",amount:dep,method:b.depositMethod||"",note:b.depositNote||"",at:b.depositAt||""});
@@ -883,7 +903,8 @@ function openDetails(id,justSaved){
      ${paySummary(Number(b.total)||0,paidSum(b))}
      <div class="acts">${!b.paid?`<button class="btn sm" style="background:#ece0fa;color:#4b2a7a" id="dAddDep">+ מקדמה</button><button class="btn sm" style="background:#d8e7fb;color:#173f73" id="dAddPay">+ תשלום</button>`:""}
        ${b.paid&&!b.receiptSent?'<button class="btn sm" style="background:var(--okBg);color:#174d31" id="dReceipt">נשלחה קבלה</button>':""}
-       ${b.receiptSent?'<button class="btn sm" id="dUnReceipt">בטל סימון קבלה</button>':""}</div></div>
+       ${b.receiptSent?'<button class="btn sm" id="dUnReceipt">בטל סימון קבלה</button>':""}</div>
+     ${b.paid?invoiceBox(b):""}</div>
      ${b.notes||b.internalNotes?`<div class="box">${b.notes?`<div><b>הערות:</b> ${esc(b.notes)}</div>`:""}${b.internalNotes?`<div style="margin-top:6px;color:var(--muted)"><b>פנימי:</b> ${esc(b.internalNotes)}</div>`:""}</div>`:""}
      <div class="box"><h4>יצירת קשר ואישור הזמנה</h4>
        <div>${esc(b.phone||"אין טלפון")}${b.email?" · "+esc(b.email):""}</div>
@@ -912,6 +933,8 @@ function openDetails(id,justSaved){
       await saveBooking(id,applyPays({...b,payments:L,updatedAt:nowI()}));toast("התשלום נמחק");openDetails(id)});
     $("#dCust").onclick=()=>openCustomer(b.customerId||("n:"+b.guestName));
     const rc=$("#dReceipt");if(rc)rc.onclick=async()=>{await saveBooking(id,{...b,receiptSent:true,receiptAt:new Date().toISOString(),updatedAt:new Date().toISOString()});toast("סומן: נשלחה קבלה");openDetails(id)};
+    const inb=$("#dInvoice");if(inb)inb.onclick=()=>makeInvoice(id);
+    const ina=$("#dInvAgain");if(ina)ina.onclick=async()=>{if(await ask("כבר נוצרה טיוטת חשבונית להזמנה הזו. ליצור טיוטה נוספת? (את הקודמת אפשר למחוק בסאמיט)","צור טיוטה נוספת",true))makeInvoice(id)};
     const urc=$("#dUnReceipt");if(urc)urc.onclick=async()=>{await saveBooking(id,{...b,receiptSent:false,updatedAt:new Date().toISOString()});toast("סימון הקבלה בוטל");openDetails(id)};
 
     $("#dCopy").onclick=async()=>{try{await navigator.clipboard.writeText(confirmText(b));toast("הנוסח הועתק")}catch(e){const r=document.createRange();r.selectNodeContents($("#dMsg"));const s=getSelection();s.removeAllRanges();s.addRange(r);toast("סמנו והעתיקו ידנית")}};
