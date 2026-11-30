@@ -950,6 +950,21 @@ function openDetails(id,justSaved){
 }
 
 /* ---------- settings ---------- */
+function isOwner(){return !!(window.madmonUser&&String(window.madmonUser.email||"").toLowerCase()==="shmadmon@gmail.com")}
+function bindPasswords(){
+  const sb=window.sbClient;if(!sb||!$("#pwMineBtn"))return;
+  $("#pwMineBtn").onclick=async()=>{const v=$("#pwMine").value;if(v.length<6){toast("הסיסמה צריכה להיות לפחות 6 תווים");return}
+    const {error}=await sb.auth.updateUser({password:v});if(error){toast("השינוי נכשל: "+error.message);return}$("#pwMine").value="";toast("הסיסמה עודכנה ✓")};
+  if(!isOwner()||!$("#pwResetBtn"))return;
+  sb.from("members").select("email").order("email").then(({data})=>{const sel=$("#pwWho");if(!sel||!data)return;
+    data.map(r=>r.email).filter(e=>e.toLowerCase()!=="shmadmon@gmail.com").forEach(e=>{const o=document.createElement("option");o.value=e;o.textContent=e;sel.appendChild(o)})});
+  $("#pwResetBtn").onclick=async()=>{const who=$("#pwWho").value,v=$("#pwTmp").value.trim();
+    if(!who){toast("בחרו משתמש");return}if(v.length<6){toast("הסיסמה הזמנית צריכה להיות לפחות 6 תווים");return}
+    if(!(await ask("לאפס את הסיסמה של "+who+"?","אפס",true)))return;
+    const {data,error}=await sb.rpc("admin_reset_password",{p_email:who,p_password:v});
+    const M={ok:"הסיסמה אופסה ✓ – העבירו אותה ל-"+who,not_registered:who+" עוד לא נכנס אף פעם – שיעשה \"כניסה ראשונה\" עם סיסמה משלו",forbidden:"רק בעל היומן יכול לאפס סיסמאות",short_password:"לפחות 6 תווים",not_member:"המשתמש לא ברשימת המורשים"};
+    toast(error?"האיפוס נכשל":(M[data]||String(data)));if(data==="ok")$("#pwTmp").value=""};
+}
 function renderSettings(){
   $("#setBody").innerHTML=`
    <div class="box"><h4>יחידות האירוח</h4>
@@ -960,7 +975,14 @@ function renderSettings(){
    <div class="box"><h4>מצב חיבור</h4><div style="font-size:14px">${localOnly?"⚠️ הנתונים לא נשמרים כרגע (תצוגת ניסיון בלבד).":"✓ מחובר – כל שינוי נשמר ומסונכרן בין הטלפון למחשב."}</div>
     <div style="font-size:13px;color:var(--muted);margin-top:8px">מחובר כ-${esc((window.madmonUser&&window.madmonUser.email)||"")} · <button class="btn sm" id="btnLogout">התנתקות</button></div>
     <div style="font-size:13px;color:var(--muted);margin-top:8px">${bookings.size} רשומות ביומן · ${customers.size} לקוחות שמורים</div></div>
+   ${window.sbClient&&window.madmonUser?`<div class="box"><h4>סיסמה</h4>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px">שינוי הסיסמה שלך (לפחות 6 תווים)</div>
+    <div style="display:flex;gap:8px"><input type="password" class="tin" id="pwMine" placeholder="סיסמה חדשה" autocomplete="new-password" style="flex:1"><button class="btn sm primary" style="flex:0" id="pwMineBtn">שמור</button></div>
+    ${isOwner()?`<div style="font-size:13px;color:var(--muted);margin:14px 0 8px">איפוס סיסמה למשתמש אחר (למי ששכח). אחרי האיפוס מעבירים לו את הסיסמה הזמנית, והוא משנה אותה כאן.</div>
+    <select class="tin" id="pwWho" style="margin-bottom:8px"><option value="">בחרו משתמש…</option></select>
+    <div style="display:flex;gap:8px"><input type="text" class="tin" id="pwTmp" placeholder="סיסמה זמנית" autocomplete="off" style="flex:1"><button class="btn sm" style="flex:0" id="pwResetBtn">איפוס</button></div>`:""}</div>`:""}
    <div class="box"><h4>בהמשך</h4><div style="font-size:14px;line-height:1.6">שלב 2: ייבוא כל ההזמנות וההיסטוריה ממערכת Check-in.<br>שלב 3: חיבור להנהלת חשבונות, מייל ו-WhatsApp העסקי.</div></div>`;
+  bindPasswords();
   const ul=$("#uList");
   ul.querySelectorAll("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{units[+el.dataset.i][el.dataset.f]=el.value});
   ul.querySelectorAll("[data-del]").forEach(el=>el.onclick=async()=>{const u=units[+el.dataset.del];

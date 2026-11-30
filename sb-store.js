@@ -136,7 +136,7 @@ document.addEventListener("DOMContentLoaded",()=>{
 });
 function heErr(e){
   const m=(e&&e.message)||"";
-  if(/Invalid login/i.test(m))return "מייל או סיסמה שגויים. משתמש חדש? מלאו מייל וסיסמה ולחצו \"כניסה ראשונה\".";
+  if(/Invalid login/i.test(m))return "מייל או סיסמה שגויים. משתמש חדש? מלאו מייל וסיסמה ולחצו \"כניסה ראשונה\". שכחתם את הסיסמה? בקשו מבעל היומן לאפס אותה.";
   if(/Password should be/i.test(m))return "הסיסמה צריכה להיות לפחות 6 תווים.";
   if(/already registered/i.test(m))return "המייל כבר רשום – לחצו \"כניסה\" עם הסיסמה שלכם.";
   if(/not confirmed/i.test(m))return "המייל עדיין לא אושר. בקשו מבעל היומן לאשר אותו.";
