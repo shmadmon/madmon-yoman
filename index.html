@@ -436,9 +436,11 @@ function payIcon(m){return m&&PAY[m]?PAY[m].i:""}
 function invoiceBox(b){const v=b.invoice;
   if(!v)return `<button class="btn" id="dInvoice" style="width:100%;margin-top:10px;background:#fff;border:1.5px solid #2f63b0;color:#2f63b0">🧾 הוצאת חשבונית</button>`;
   const link=v.url||"https://app.sumit.co.il/";
+  if(v.draft===false)return `<div style="margin-top:10px;padding:10px 12px;border:1px solid #a9d6bb;background:var(--okBg);border-radius:12px;font-size:14px;color:#174d31">🧾 <b>חשבונית מס-קבלה הופקה בסאמיט ✓</b>${v.issuedAt?" · "+dmy(v.issuedAt.slice(0,10)):""}
+    <div class="acts" style="margin-top:8px"><a class="btn sm" style="background:#fff;color:#174d31;border:1px solid #a9d6bb" href="${esc(link)}" target="_blank" rel="noopener">פתיחה בסאמיט</a><button class="btn sm" id="dInvUndo">בטל סימון</button></div></div>`;
   return `<div style="margin-top:10px;padding:10px 12px;border:1px solid #9fc0ea;background:#f3f8ff;border-radius:12px;font-size:14px">🧾 <b>טיוטת חשבונית מס-קבלה נוצרה בסאמיט</b>${v.at?" · "+dmy(v.at.slice(0,10)):""}
-    <div style="color:var(--muted);font-size:12.5px;margin-top:3px">נכנסים לסאמיט, בודקים ולוחצים "הפק".</div>
-    <div class="acts" style="margin-top:8px"><a class="btn sm" style="background:#2f63b0;color:#fff" href="${esc(link)}" target="_blank" rel="noopener">${v.url?"פתיחת הטיוטה":"פתיחת סאמיט"}</a><button class="btn sm" id="dInvAgain">יצירה מחדש</button></div></div>`}
+    <div style="color:var(--muted);font-size:12.5px;margin-top:3px">נכנסים לסאמיט, בודקים ולוחצים "הפק". אחר כך מסמנים כאן "הופקה".</div>
+    <div class="acts" style="margin-top:8px"><a class="btn sm" style="background:#2f63b0;color:#fff" href="${esc(link)}" target="_blank" rel="noopener">${v.url?"פתיחת הטיוטה":"פתיחת סאמיט"}</a><button class="btn sm" style="background:var(--okBg);color:#174d31;font-weight:700" id="dInvIssued">✓ הופקה בסאמיט</button><button class="btn sm" id="dInvAgain">יצירה מחדש</button></div></div>`}
 async function makeInvoice(id){
   const b=bookings.get(id);if(!b)return;
   if(!window.sbClient||!window.sbClient.functions){toast("הוצאת חשבונית עובדת רק באפליקציה המחוברת");return}
@@ -934,6 +936,8 @@ function openDetails(id,justSaved){
     $("#dCust").onclick=()=>openCustomer(b.customerId||("n:"+b.guestName));
     const rc=$("#dReceipt");if(rc)rc.onclick=async()=>{await saveBooking(id,{...b,receiptSent:true,receiptAt:new Date().toISOString(),updatedAt:new Date().toISOString()});toast("סומן: נשלחה קבלה");openDetails(id)};
     const inb=$("#dInvoice");if(inb)inb.onclick=()=>makeInvoice(id);
+    const iss=$("#dInvIssued");if(iss)iss.onclick=async()=>{const now=new Date().toISOString();await saveBooking(id,{...b,receiptSent:true,receiptAt:now,invoice:{...b.invoice,draft:false,issuedAt:now},updatedAt:now});toast("סומן: החשבונית הופקה ✓");openDetails(id)};
+    const iun=$("#dInvUndo");if(iun)iun.onclick=async()=>{if(!(await ask("לבטל את הסימון שהחשבונית הופקה? (בסאמיט עצמה לא ישתנה כלום)","בטל סימון",true)))return;const {issuedAt,...inv}=b.invoice||{};await saveBooking(id,{...b,receiptSent:false,invoice:{...inv,draft:true},updatedAt:new Date().toISOString()});toast("הסימון בוטל");openDetails(id)};
     const ina=$("#dInvAgain");if(ina)ina.onclick=async()=>{if(await ask("כבר נוצרה טיוטת חשבונית להזמנה הזו. ליצור טיוטה נוספת? (את הקודמת אפשר למחוק בסאמיט)","צור טיוטה נוספת",true))makeInvoice(id)};
     const urc=$("#dUnReceipt");if(urc)urc.onclick=async()=>{await saveBooking(id,{...b,receiptSent:false,updatedAt:new Date().toISOString()});toast("סימון הקבלה בוטל");openDetails(id)};
 
