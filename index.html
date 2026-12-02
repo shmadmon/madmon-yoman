@@ -389,6 +389,8 @@ function gem(n){if(!n)return"";const ones=["","א","ב","ג","ד","ה","ו","ז"
   return t.length===1?t+"׳":t.slice(0,-1)+"״"+t.slice(-1)}
 function heb(s){if(!hebFmt)return"";try{const p=hebFmt.formatToParts(parse(s));const day=gem(+((p.find(x=>x.type==="day")||{}).value||0));const mon=((p.find(x=>x.type==="month")||{}).value||"").replace(/^ב/,"");return day+" "+mon}catch(e){return""}}
 /* ---------- Jewish holidays & parasha (Israel) via Hebcal ---------- */
+const HOL_ICONS=[[/Chanukah/,"🕎"],[/Rosh Hashana/,"🍎"],[/Yom Kippur/,"🕯️"],[/Simchat Torah|Shmini Atzeret/,"📜"],[/Sukkot/,"🌿"],[/Pesach/,"🍷"],[/Shavuot/,"🌾"],[/Purim/,"🎭"],[/Tu BiShvat/,"🌳"],[/Lag BaOmer/,"🔥"],[/Tish.a B.Av/,"🕯️"],[/Yom HaAtzma/,"🇮🇱"],[/Yom Yerushalayim/,"🇮🇱"],[/Yom HaZikaron|Yom HaShoah/,"🕯️"],[/Tu B.Av/,"❤️"],[/Rosh Chodesh/,"🌙"]];
+function holIcon(desc){for(const [re,ic] of HOL_ICONS)if(re.test(desc))return ic;return""}
 let HC=null;const holMap=new Map();const holYears=new Set();
 function ensureHolYear(y){
   if(!HC||holYears.has(y))return;holYears.add(y);
@@ -402,7 +404,7 @@ function ensureHolYear(y){
       txt=String(txt).replace(/[\u0591-\u05C7]/g,"");
       const o=holMap.get(s)||{items:[],chag:false,parasha:""};
       if(f&flags.PARSHA_HASHAVUA)o.parasha=txt;
-      else{o.items.push(txt);if(f&(flags.CHAG|flags.MAJOR_FAST))o.chag=true}
+      else{const ic=holIcon(desc);o.items.push(ic?ic+" "+txt:txt);if(f&(flags.CHAG|flags.MAJOR_FAST))o.chag=true}
       holMap.set(s,o)}
   }catch(e){console.warn("hebcal",e)}
 }
