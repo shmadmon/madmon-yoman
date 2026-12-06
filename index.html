@@ -718,7 +718,7 @@ function weekendText(thu){const L=weekendData(thu);const sat=addDays(thu,2);cons
 function openWeekend(thu){wkThu=thu||wkThu||nextThu();const t=weekendText(wkThu);const L=weekendData(wkThu);
   const chk=L.filter(([,b])=>{const c=wkCollect(b);return c.from==="note"||/לוודא|לאשר/.test((b.internalNotes||"")+" "+(b.notes||""))});
   const body=`<div class="toolbar" style="position:static;border:0;background:none;padding:0 0 10px"><button class="tb" id="wkP">→</button><div class="rangeLbl">${dmy(wkThu)} – ${dmy(addDays(wkThu,3))}</div><button class="tb" id="wkN">←</button></div>
-   <textarea id="wkTxt" style="width:100%;min-height:340px;font:inherit;font-size:14.5px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;box-sizing:border-box">${esc(t)}</textarea>
+   <textarea id="wkTxt" style="width:100%;min-height:340px;overflow:hidden;resize:none;font:inherit;font-size:14.5px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:10px;box-sizing:border-box">${esc(t)}</textarea>
    ${chk.length?`<div class="card" style="border-color:#ecc98a;background:#fffaf0;margin-top:10px"><div class="t" style="font-weight:600">לבדוק לפני שליחה (לא נשלח לעובד)</div>${chk.map(([,b])=>{const c=wkCollect(b);return `<div class="s" style="font-size:13px;margin-top:6px">• ${esc(unitName(b.unitId))} – ${esc(b.guestName)}: ${c.from==="note"?`קוזזה מקדמה ${c.nd.toLocaleString("he-IL")} ₪ לפי ההערה. `:""}${esc(b.internalNotes||"")} ${esc(b.notes||"")}</div>`}).join("")}</div>`:""}
    <div style="color:var(--muted);font-size:12.5px;margin-top:8px">אפשר לערוך את הטקסט לפני השליחה.</div>`;
   const foot=`<a class="btn sm primary" id="wkGrp" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">וואטסאפ לקבוצה</a><button class="btn sm primary" id="wkOren">SMS לאורן</button><button class="btn sm" id="wkCp">העתק</button>`;
@@ -726,7 +726,8 @@ function openWeekend(thu){wkThu=thu||wkThu||nextThu();const t=weekendText(wkThu)
   $("#wkP").onclick=()=>openWeekend(addDays(wkThu,-7));$("#wkN").onclick=()=>openWeekend(addDays(wkThu,7));
   const txt=()=>$("#wkTxt").value;
   const sync=()=>{$("#wkGrp").href="https://wa.me/?text="+encodeURIComponent(txt())};
-  sync();$("#wkTxt").oninput=sync;
+  const fit=()=>{const ta=$("#wkTxt");ta.style.height="auto";ta.style.height=(ta.scrollHeight+4)+"px"};
+  sync();fit();setTimeout(fit,50);$("#wkTxt").oninput=()=>{sync();fit()};
   const copy=async()=>{try{await navigator.clipboard.writeText(txt());return true}catch(e){try{$("#wkTxt").select();return document.execCommand("copy")}catch(_){return false}}};
   $("#wkOren").onclick=async()=>{const ok=await copy();let box=$("#wkSmsBox");if(!box){box=document.createElement("div");box.id="wkSmsBox";box.className="card";box.style.cssText="border-color:#9cc3a8;background:#eef8f1;margin-top:10px";$("#wkTxt").after(box)}
     box.innerHTML=`<div class="t" style="font-weight:600">${ok?"✓ ההודעה הועתקה":"סמנו את כל הטקסט והעתיקו"}</div><div class="s" style="font-size:14px;margin-top:6px;line-height:1.6">1. פתחו את אפליקציית ההודעות (SMS) בטלפון<br>2. הודעה חדשה לאורן: <b dir="ltr">054-4883119</b><br>3. לחיצה ארוכה בשדה הכתיבה ← הדבק ← שלח</div>`;box.scrollIntoView({behavior:"smooth",block:"nearest"})};
