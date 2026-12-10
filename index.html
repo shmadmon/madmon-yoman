@@ -506,7 +506,7 @@ function payRow(p,i,del){const k=p.kind==="deposit"?"מקדמה":"תשלום";co
   return `<div class="prow"><b>${money(p.amount)}</b><span>${k}</span><span>${m?m.i+" "+m.l:"—"}</span>${p.at?`<span>${dmy(p.at.slice(0,10))}</span>`:""}${p.note?`<span class="pn">${esc(p.note)}</span>`:""}${del?`<button type="button" class="pdel" data-pdel="${i}" aria-label="מחיקת תשלום">✕</button>`:""}</div>`}
 function paySummary(tot,sum){const bal=Math.max(0,tot-sum),over=sum-tot;
   return `<div class="psum">שולם <b>${money(sum)}</b> מתוך ${money(tot)} · ${over>0?`<span style="color:var(--danger)">חריגה של ${money(over)} מעל מחיר ההזמנה</span>`:bal>0?`יתרה <b>${money(bal)}</b>`:`<span style="color:var(--ok)">שולם במלואו ✓</span>`}</div>`}
-function payShort(b){if(b.paid)return "✓ שולם "+payIcons(b);const s=paidSum(b);if(s>0)return "✓ "+money(s)+" "+payIcons(b);return ""}
+function payShort(b){if(b.paid)return "✓ שולם "+payIcons(b);const s=paidSum(b);if(s>0){const t=Number(b.total)||0;const f=n=>Number(n).toLocaleString("he-IL");return "✓ "+(t?f(s)+"/"+f(t)+" ₪":money(s))+" "+payIcons(b)}return ""}
 function payDialog(title,suggest,lastMethod){return new Promise(res=>{
   const rows=[{amount:suggest>0?suggest:"",method:lastMethod||"",note:""}];
   const box=$("#dlgMsg");
