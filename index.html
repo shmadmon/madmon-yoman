@@ -956,7 +956,8 @@ function openDetails(id,justSaved){
        <div class="msgbox" id="dMsg">${esc(confirmText(b))}</div>
      </div>
      <div class="acts"><button class="btn sm" id="dDup">שכפל הזמנה</button></div>`,
-     `<button class="btn primary" id="dEdit">עריכה</button><button class="btn danger" id="dDel">מחיקה</button>`);
+     `<button class="btn primary" id="dEdit">עריכה</button><button class="btn" id="dClose">סגור</button><button class="btn danger" id="dDel">מחיקה</button>`);
+    {const c=document.getElementById("dClose");if(c)c.onclick=closeSheet}
     const nowI=()=>new Date().toISOString();
     async function addPayD(kind){const tot=Number(b.total)||0,sum=paidSum(b),dep=Number(b.deposit)||0;
       const sug=kind==="deposit"?Math.max(0,dep-paysOf(b).filter(p=>p.kind==="deposit").reduce((a,p)=>a+(+p.amount||0),0)):Math.max(0,tot-sum);
