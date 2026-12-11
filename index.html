@@ -800,7 +800,7 @@ function openForm(id,pre){
      <div class="datesum" id="fDateSum"></div>
      <div class="seg" id="quickN">${[1,2,3,5,7].map(n=>`<button type="button" data-n="${n}">${n===1?"לילה":n+" לילות"}</button>`).join("")}<button type="button" data-n="shabbat">שבת (ה׳–מוצ״ש)</button></div>
    </div>
-   <div class="box"><h4>איזו יחידה?</h4>${ex?"":'<div id="fMultiHint" style="font-size:12.5px;color:var(--muted);margin:-4px 0 8px">אפשר לבחור כמה יחידות לאותו אורח</div>'}<div class="chips" id="fUnits"></div><div class="err" id="fUnitErr"></div><div id="fMulti"></div></div>
+   <div class="box"><h4>איזו יחידה?</h4>${isBlock?"":'<div id="fMultiHint" style="font-size:12.5px;color:var(--muted);margin:-4px 0 8px">אפשר לבחור כמה יחידות לאותו אורח</div>'}<div class="chips" id="fUnits"></div><div class="err" id="fUnitErr"></div><div id="fMulti"></div></div>
    <div id="guestPart" style="${isBlock?"display:none":""}">
    <div class="box"><h4>אורח</h4>
      <div class="fg"><label>טלפון</label><input type="tel" id="fPhone" inputmode="tel" value="${esc(b.phone)}" placeholder="050-0000000" autocomplete="off"><div id="phSugg"></div></div>
@@ -829,7 +829,7 @@ function openForm(id,pre){
    <div class="err" id="fErr"></div>`,
    `<button class="btn primary" id="fSave">${ex?"שמור שינויים":"שמור הזמנה"}</button><button class="btn" id="fCancel">ביטול</button>`);
   let selUnits=b.unitId?[b.unitId]:[], type=b.type, status=b.status, source=b.source;let unitPrice={};
-  const multiOK=()=>!ex&&type==="booking";
+  const multiOK=()=>type==="booking";
   const sb=$("#shBody");
   sb.querySelectorAll("[data-st]").forEach(btn=>btn.onclick=()=>{const i=$("#"+btn.dataset.st);i.value=Math.max(+i.min||0,(+i.value||0)+(+btn.dataset.dd));i.dispatchEvent(new Event("input"))});
   sb.querySelectorAll("[data-ty]").forEach(btn=>btn.onclick=()=>{type=btn.dataset.ty;sb.querySelectorAll("[data-ty]").forEach(x=>x.classList.toggle("on",x===btn));
@@ -870,7 +870,7 @@ function openForm(id,pre){
     selUnits.forEach(u=>{if(unitPrice[u]==null)unitPrice[u]=0});
     el.innerHTML=`<div class="datesum" style="margin-top:8px"><b>${selUnits.length} יחידות לאותו אורח</b> – תיווצר הזמנה נפרדת לכל יחידה, באותם תאריכים. מחיר לכל יחידה:</div>`+
       selUnits.map(u=>`<div class="two" style="align-items:center;margin-top:6px"><div style="font-weight:500">${esc(unitName(u))}</div><div class="fg" style="margin:0"><input type="number" inputmode="decimal" data-up="${esc(u)}" value="${unitPrice[u]}"></div></div>`).join("")+
-      `<div style="font-size:12.5px;color:var(--muted);margin-top:6px">המחיר הכולל מתעדכן לפי הסכום. תשלומים שנרשמים כאן נשמרים על ${esc(unitName(selUnits[0]))}.</div>`;
+      `<div style="font-size:12.5px;color:var(--muted);margin-top:6px">המחיר הכולל מתעדכן לפי הסכום. תשלומים שנרשמים כאן נשמרים על ${esc(unitName(ex&&selUnits.includes(ex.unitId)?ex.unitId:selUnits[0]))}.</div>`;
     el.querySelectorAll("[data-up]").forEach(i=>i.oninput=()=>{unitPrice[i.dataset.up]=+i.value||0;$("#fTotal").value=selUnits.reduce((a,u)=>a+(+unitPrice[u]||0),0);refreshMoney()})}
   function refreshMoney(){const t=+$("#fTotal").value||0,ps=pays.reduce((a,p)=>a+(+p.amount||0),0);$("#fBal").value=money(Math.max(0,t-ps));drawPays()}
   $("#fArr").oninput=refreshDates;$("#fNights").oninput=refreshDates;
@@ -915,8 +915,10 @@ function openForm(id,pre){
     $("#fSave").disabled=true;
     try{
       if(selUnits.length>1&&type==="booking"){
-        const gid="g"+uid();const names=selUnits.map(unitName).join(", ");
-        for(let i=0;i<selUnits.length;i++){const u=selUnits[i];const d2=JSON.parse(JSON.stringify(data));
+        const mainU=ex&&selUnits.includes(ex.unitId)?ex.unitId:selUnits[0];const order=[mainU,...selUnits.filter(u=>u!==mainU)];
+        const gid=(ex&&ex.groupId)||("g"+uid());const names=selUnits.map(unitName).join(", ");
+        data.internalNotes=String(data.internalNotes||"").replace(/\n?הזמנה קבוצתית: [^\n]*/g,"").trim();
+        for(let i=0;i<order.length;i++){const u=order[i];const d2=JSON.parse(JSON.stringify(data));
           d2.unitId=u;d2.total=+unitPrice[u]||0;d2.groupId=gid;d2.groupUnits=selUnits.slice();
           d2.internalNotes=((d2.internalNotes?d2.internalNotes+"\n":"")+"הזמנה קבוצתית: "+names).trim();
           if(i>0){d2.payments=[];d2.deposit=0;d2.receiptSent=false}
@@ -924,7 +926,7 @@ function openForm(id,pre){
       }else
       await saveBooking(newId,data);
       if(type==="booking"&&data.customerId.startsWith("p"))await saveCustomer(data.customerId,{name:data.guestName,phone:data.phone,email:data.email,updatedAt:data.updatedAt});
-      toast(ex?"ההזמנה עודכנה":(selUnits.length>1?selUnits.length+" הזמנות נשמרו ✓":"ההזמנה נשמרה ✓"));
+      toast(selUnits.length>1&&type==="booking"?(ex?"ההזמנה עודכנה ונוספו "+(selUnits.length-1)+" יחידות ✓":selUnits.length+" הזמנות נשמרו ✓"):(ex?"ההזמנה עודכנה":"ההזמנה נשמרה ✓"));
       openDetails(newId,true);
     }catch(e){$("#fSave").disabled=false;err(e&&e.code==="quota_exceeded"?"נגמר המקום במאגר הנתונים.":"השמירה נכשלה – נסו שוב. ("+((e&&e.code)||"שגיאה")+")")}
   };
