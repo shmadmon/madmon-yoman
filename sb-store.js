@@ -33,7 +33,14 @@ function makeDb(){
     const o=cols.get(r.collection);if(!o)return;
     if(p.eventType==="DELETE")o.map.delete(r.id);else o.map.set(r.id,p.new.data);
     emit(r.collection);
-  }).subscribe();
+  }).subscribe(st=>{if(st==="SUBSCRIBED"&&subOnce)resync();subOnce=true});
+  let subOnce=false,lastSync=Date.now(),syncing=false;
+  /* catch up after the phone slept / went offline / the live connection dropped */
+  async function resync(){if(syncing)return;syncing=true;lastSync=Date.now();
+    try{for(const [c,o] of cols){if(!o.loaded)continue;try{const m=await loadAll(c);o.map=m;emit(c)}catch(e){console.warn("resync",c,e)}}}finally{syncing=false}}
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&Date.now()-lastSync>15000)resync()});
+  window.addEventListener("online",resync);window.addEventListener("focus",()=>{if(Date.now()-lastSync>15000)resync()});
+  setInterval(()=>{if(document.visibilityState==="visible"&&Date.now()-lastSync>120000)resync()},30000);
   function split(path){const i=path.indexOf("/");return [path.slice(0,i),path.slice(i+1)]}
   function query(c,filters){
     return {
