@@ -306,6 +306,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .rp-kpis.two{margin-top:2px}
 nav.tabs button{min-width:0}
 .pnq{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}.pnq button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 11px;font-size:13px;color:var(--ink)}.pnq button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.bar.rate-bad{box-shadow:inset 7px 0 0 #c62828}.bar.rate-vip{box-shadow:inset 7px 0 0 #d4a72c}
+.rdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:4px;vertical-align:1px;box-shadow:0 0 0 1.5px #fff}
+.rseg button{flex:1}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="sb-store.js"></script>
@@ -597,7 +600,8 @@ function renderGrid(){
       const ps=b.type==="block"?"":payShort(b);
       const sub=b.type==="block"?"":`${b.adults||0}/${b.kids||0}/${b.babies||0}${ps?" · "+ps:(b.total?" · "+money(b.total):"")}`;
       const pc=b.type==="block"?"":(b.receiptSent?" payRcpt":b.paid?" payFull":b.depositPaid?" payDep":"");
-      h+=`<div class="bar st-${st}${pc}" data-b="${esc(id)}" style="right:${right}px;width:${width}px"><b>${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:""}</div>`;
+      const rr=b.type==="block"?"regular":rateOf(bKey(b));
+      h+=`<div class="bar st-${st}${pc}${rr!=="regular"?" rate-"+rr:""}" data-b="${esc(id)}" style="right:${right}px;width:${width}px"><b>${rr!=="regular"?`<i class="rdot" style="background:${RATE[rr].c}"></i>`:""}${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:""}</div>`;
     }
     h+="</div>";
   }
@@ -740,6 +744,19 @@ function openWeekend(thu){wkThu=thu||wkThu||nextThu();const t=weekendText(wkThu)
 }
 
 $("#wkTop").onclick=()=>openWeekend(nextThu());
+/* ---------- customer rating ---------- */
+const RATE={bad:{l:"בעייתי",c:"#c62828",bg:"#fbe3e3",i:"🔴"},regular:{l:"רגיל",c:"#2f63b0",bg:"#e3ecf9",i:"🔵"},vip:{l:"VIP",c:"#b8901a",bg:"#fbf0cf",i:"🟡"}};
+function custRec(k){if(!k)return null;const c=customers.get(k),o=olrCustomers[k];if(!c&&!o)return null;return {...(o||{}),...(c||{})}}
+function rateOf(k){const c=custRec(k);if(!c)return "regular";if(c.rating&&RATE[c.rating])return c.rating;if(c.blacklist)return "bad";if(c.vip)return "vip";return "regular"}
+function rateNoteOf(k){const c=custRec(k);return c&&c.ratingNote||""}
+function bKey(b){return b.customerId||("n:"+b.guestName)}
+function rPill(r){const R=RATE[r]||RATE.regular;return `<span class="pill" style="background:${R.bg};color:${R.c};font-weight:600">${R.i} ${R.l}</span>`}
+function rateSeg(id,cur){return `<div class="seg rseg" id="${id}">${Object.entries(RATE).map(([k,R])=>`<button type="button" data-r="${k}" class="${cur===k?"on":""}" style="${cur===k?`background:${R.c};border-color:${R.c};color:#fff`:""}">${R.i} ${R.l}</button>`).join("")}</div>`}
+function bindRateSeg(id,onPick){const el=$("#"+id);if(!el)return;el.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{el.querySelectorAll("[data-r]").forEach(x=>{const on=x===b,R=RATE[x.dataset.r];x.classList.toggle("on",on);x.style.cssText=on?`background:${R.c};border-color:${R.c};color:#fff`:""});onPick(b.dataset.r)})}
+async function saveRating(k,r,note,extra){const base=custRec(k)||{};const cur=customers.get(k)||{};
+  const n={...cur,name:cur.name||base.name||(extra&&extra.name)||"",phone:cur.phone||base.phone||(extra&&extra.phone)||"",rating:r,ratingNote:note||"",updatedAt:new Date().toISOString()};
+  customers.set(k,n);if(db)await db.doc("customers/"+k).set(n)}
+let custRateF="all";
 /* ---------- customers ---------- */
 $("#custSearch").oninput=renderCust;
 function allCustomers(){
@@ -752,15 +769,18 @@ function allCustomers(){
     const c=m.get(k);c.count++;if(b.arrival>c.last)c.last=b.arrival}
   return [...m.values()];
 }
-function cTags(c){return (c.blacklist?' <span class="pill" style="background:#f6e0e0;color:var(--danger)">רשימה שחורה</span>':"")+(c.vip?' <span class="pill" style="background:#fbecd0;color:#6b4a10">VIP</span>':"")}
+function cTags(c){const r=c.key?rateOf(c.key):"regular";return " "+rPill(r)}
+function cTagsOld(c){return (c.blacklist?' <span class="pill" style="background:#f6e0e0;color:var(--danger)">רשימה שחורה</span>':"")+(c.vip?' <span class="pill" style="background:#fbecd0;color:#6b4a10">VIP</span>':"")}
 function renderCust(){
   const q=($("#custSearch").value||"").trim();const qd=digits(q);
   let list=allCustomers().filter(c=>!q||(c.name||"").includes(q)||(qd&&digits(c.phone).includes(qd)));
+  if(custRateF!=="all")list=list.filter(c=>rateOf(c.key)===custRateF);
   list.sort((a,b)=>(b.last||"").localeCompare(a.last||""));
-  $("#custList").innerHTML=`<div style="color:var(--muted);font-size:13px;margin:0 2px 8px">${list.length.toLocaleString("he-IL")} לקוחות${list.length>200?" · מוצגים 200 – חפשו לפי שם או טלפון":""}</div>`+list.slice(0,200).map(c=>`<div class="card lrow" data-c="${esc(c.key)}"><div class="grow"><div class="t">${esc(c.name)}${cTags(c)}</div>
+  $("#custList").innerHTML=`<div class="pnq" id="custRF" style="margin:0 0 8px">${[["all","הכל"],["vip","🟡 VIP"],["bad","🔴 בעייתיים"],["regular","🔵 רגילים"]].map(([k,l])=>`<button type="button" data-rf="${k}" class="${custRateF===k?"on":""}">${l}</button>`).join("")}</div><div style="color:var(--muted);font-size:13px;margin:0 2px 8px">${list.length.toLocaleString("he-IL")} לקוחות${list.length>200?" · מוצגים 200 – חפשו לפי שם או טלפון":""}</div>`+list.slice(0,200).map(c=>`<div class="card lrow" data-c="${esc(c.key)}"><div class="grow"><div class="t">${esc(c.name)}${cTags(c)}</div>
     <div class="s">${esc(c.phone||"")}${c.city?" · "+esc(c.city):""}${c.count?" · "+c.count+" הזמנות · אחרונה "+dmyFull(c.last):""}</div></div><span style="color:var(--muted)">‹</span></div>`).join("")
     ||'<div class="empty">עדיין אין לקוחות. הם נוספים אוטומטית עם כל הזמנה חדשה.</div>';
   $("#custList").querySelectorAll("[data-c]").forEach(el=>el.onclick=()=>openCustomer(el.dataset.c));
+  $("#custList").querySelectorAll("[data-rf]").forEach(el=>el.onclick=()=>{custRateF=el.dataset.rf;renderCust()});
 }
 function custBookings(key){return [...bookings].filter(([,b])=>b.type!=="block"&&(b.customerId||("n:"+b.guestName))===key).sort((a,b)=>b[1].arrival.localeCompare(a[1].arrival))}
 function histRow(id,b,t){const st=bState(b);const fut=b.departure>t;
@@ -771,7 +791,8 @@ function openCustomer(key){
   const bs=custBookings(key);
   const spent=bs.reduce((a,[,b])=>a+(Number(b.total)||0),0),nights=bs.reduce((a,[,b])=>a+(Number(b.nights)||0),0);
   const t=todayStr();const upcoming=bs.filter(([,b])=>b.departure>t);
-  openSheet("כרטיס לקוח",`<div class="box">${c.blacklist?'<div class="card" style="background:#f6e0e0;color:var(--danger);border-color:#e8b9c2">⚠️ הלקוח מסומן ברשימה השחורה במערכת הישנה</div>':""}<dl class="kv"><dt>שם</dt><dd>${esc(c.name)}${cTags(c)}</dd>${c.city?`<dt>עיר</dt><dd>${esc(c.city)}</dd>`:""}${c.olrIds?`<dt>מס׳ במערכת הישנה</dt><dd>${esc(c.olrIds.join(", "))}</dd>`:""}<dt>טלפון</dt><dd>${esc(c.phone||"—")}</dd><dt>מייל</dt><dd>${esc(c.email||"—")}</dd></dl>
+  const cr=rateOf(key);
+  openSheet("כרטיס לקוח",`<div class="box"><h4>דירוג הלקוח</h4>${rateSeg("cRate",cr)}<div class="fg" style="margin:8px 0 0"><input type="text" id="cRateNote" value="${esc(rateNoteOf(key))}" placeholder="סיבה (לא חובה) – למשל: השאיר נזק / לקוח קבוע"></div><button type="button" class="btn sm primary" id="cRateSave" style="margin-top:8px">שמור דירוג</button></div><div class="box">${c.blacklist&&!(custRec(key)||{}).rating?'<div class="card" style="background:#f6e0e0;color:var(--danger);border-color:#e8b9c2">⚠️ הלקוח מסומן ברשימה השחורה במערכת הישנה</div>':""}<dl class="kv"><dt>שם</dt><dd>${esc(c.name)}${cTags(c)}</dd>${c.city?`<dt>עיר</dt><dd>${esc(c.city)}</dd>`:""}${c.olrIds?`<dt>מס׳ במערכת הישנה</dt><dd>${esc(c.olrIds.join(", "))}</dd>`:""}<dt>טלפון</dt><dd>${esc(c.phone||"—")}</dd><dt>מייל</dt><dd>${esc(c.email||"—")}</dd></dl>
     ${c.phone?`<div class="acts"><a class="btn sm wa" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener">וואטסאפ</a><a class="btn sm" href="tel:${digits(c.phone)}">חיוג ${esc(c.phone)}</a></div>`:""}</div>
     ${bs.length?`<div class="stats"><div class="stat"><b>${bs.length}</b><small>הזמנות</small></div><div class="stat"><b>${nights}</b><small>לילות</small></div><div class="stat"><b style="font-size:17px">${money(spent)}</b><small>סה״כ</small></div></div>`:""}
     <h2 style="font-size:14px;color:var(--muted)">היסטוריית הזמנות (${bs.length})${bs.length?" · ראשונה "+dmyFull(bs[bs.length-1][1].arrival):""}</h2>
@@ -779,6 +800,8 @@ function openCustomer(key){
     `<button class="btn primary" id="newForCust">הזמנה חדשה ללקוח</button>`);
   $("#shBody").querySelectorAll("[data-b]").forEach(el=>el.onclick=()=>openDetails(el.dataset.b));
   $("#newForCust").onclick=()=>openForm(null,{guestName:c.name,phone:c.phone||"",email:c.email||""});
+  let pickR=cr;bindRateSeg("cRate",r=>pickR=r);
+  $("#cRateSave").onclick=async()=>{try{await saveRating(key,pickR,$("#cRateNote").value.trim(),{name:c.name,phone:c.phone});toast("הדירוג נשמר "+RATE[pickR].i);renderCurrent();if(curView==="cust")renderCust()}catch(e){toast("שמירה נכשלה")}};
 }
 
 /* ---------- sheet ---------- */
@@ -831,6 +854,7 @@ function openForm(id,pre){
    </div></div>
    <div class="box"><div class="fg"><label id="notesLbl">${isBlock?"סיבת החסימה":"הערות (מופיעות ביומן)"}</label><textarea id="fNotes">${esc(b.notes)}</textarea></div>
      <div class="fg" id="intWrap" style="${isBlock?"display:none":""}"><label>הערות פנימיות</label><textarea id="fInt">${esc(b.internalNotes)}</textarea></div></div>
+   <div class="box" id="rateWrap" style="${isBlock?"display:none":""}"><h4>דירוג הלקוח</h4>${rateSeg("fRate",ex?rateOf(bKey(b)):"regular")}<div class="fg" style="margin:8px 0 0"><input type="text" id="fRateNote" value="${esc(ex?rateNoteOf(bKey(b)):"")}" placeholder="סיבה (לא חובה)"></div><div id="fRateWarn"></div></div>
    <div class="err" id="fErr"></div>`,
    `<button class="btn primary" id="fSave">${ex?"שמור שינויים":"שמור הזמנה"}</button><button class="btn" id="fCancel">ביטול</button>`);
   let selUnits=b.unitId?[b.unitId]:[], type=b.type, status=b.status, source=b.source;let unitPrice={};
@@ -889,12 +913,23 @@ function openForm(id,pre){
     const list=allCustomers().filter(c=>byPhone?digits(c.phone).includes(qd):(c.name||"").includes(q)).slice(0,5);
     if(!list.length||(list.length===1&&(byPhone?digits(list[0].phone)===qd:list[0].name===q))){el.innerHTML="";return}
     el.innerHTML='<div class="sugg">'+list.map((c,i)=>`<div data-i="${i}">${esc(c.name)}${cTags(c)} <small>${esc(c.phone||"")}${c.city?" · "+esc(c.city):""}${c.count?" · "+c.count+" הזמנות":""}</small></div>`).join("")+"</div>";
-    el.querySelectorAll("[data-i]").forEach(d=>d.onclick=()=>{const c=list[+d.dataset.i];$("#fName").value=c.name||"";$("#fPhone").value=c.phone||"";$("#fEmail").value=c.email||"";$("#phSugg").innerHTML="";$("#nmSugg").innerHTML="";toast((c.blacklist?"⚠️ רשימה שחורה: ":"לקוח חוזר: ")+c.name);
+    el.querySelectorAll("[data-i]").forEach(d=>d.onclick=()=>{const c=list[+d.dataset.i];$("#fName").value=c.name||"";$("#fPhone").value=c.phone||"";$("#fEmail").value=c.email||"";$("#phSugg").innerHTML="";$("#nmSugg").innerHTML="";toast((rateOf(c.key)==="bad"?"⚠️ לקוח בעייתי: ":"לקוח חוזר: ")+c.name);setTimeout(syncRateFromCustomer,0);
       const hb=custBookings(c.key);$("#nmSugg").innerHTML=hb.length?`<div class="datesum" style="margin:6px 0 0">לקוח חוזר · ${hb.length} הזמנות · אחרונה ${dmyFull(hb[0][1].arrival)} ב${esc(unitName(hb[0][1].unitId))} (${money(hb[0][1].total)})</div>`:""});
   }
   $("#fPhone").oninput=e=>suggest("phSugg",e.target.value,true);
   $("#fName").oninput=e=>suggest("nmSugg",e.target.value,false);
   $("#fCancel").onclick=closeSheet;
+  let fRate=ex?rateOf(bKey(b)):"regular",fRateTouched=false;
+  bindRateSeg("fRate",r=>{fRate=r;fRateTouched=true;showRateWarn()});
+  function showRateWarn(){const w=$("#fRateWarn");if(!w)return;w.innerHTML=fRate==="bad"?`<div class="card" style="background:#fbe3e3;border-color:#c62828;color:#8e1c1c;margin:8px 0 0;font-weight:600">🔴 לקוח בעייתי${$("#fRateNote").value?" – "+esc($("#fRateNote").value):""}</div>`:""}
+  function syncRateFromCustomer(){if(fRateTouched)return;const ph=digits($("#fPhone").value||"");let k=null;
+    if(ph.length>=9){let d=ph.startsWith("972")?"0"+ph.slice(3):ph;k="p"+d}
+    const r=k&&custRec(k)?rateOf(k):"regular";fRate=r;$("#fRateNote").value=k?rateNoteOf(k):"";
+    $("#fRate").querySelectorAll("[data-r]").forEach(x=>{const on=x.dataset.r===r,R=RATE[x.dataset.r];x.classList.toggle("on",on);x.style.cssText=on?`background:${R.c};border-color:${R.c};color:#fff`:""});
+    showRateWarn();if(r==="bad")toast("⚠️ לקוח בעייתי!")}
+  $("#fPhone").addEventListener("change",syncRateFromCustomer);$("#fPhone").addEventListener("blur",syncRateFromCustomer);
+  $("#fRateNote").oninput=()=>{fRateTouched=true;showRateWarn()};
+  showRateWarn();
   $("#fSave").onclick=async()=>{
     const err=m=>{$("#fErr").textContent=m;$("#fErr").scrollIntoView({behavior:"smooth",block:"center"})};
     const a=$("#fArr").value;if(!a)return err("בחרו תאריך הגעה");
@@ -931,6 +966,7 @@ function openForm(id,pre){
       }else
       await saveBooking(newId,data);
       if(type==="booking"&&data.customerId.startsWith("p"))await saveCustomer(data.customerId,{name:data.guestName,phone:data.phone,email:data.email,updatedAt:data.updatedAt});
+      if(type==="booking"){const k=data.customerId||("n:"+data.guestName);const nt=$("#fRateNote").value.trim();if(fRate!==rateOf(k)||nt!==rateNoteOf(k))await saveRating(k,fRate,nt,{name:data.guestName,phone:data.phone})}
       toast(selUnits.length>1&&type==="booking"?(ex?"ההזמנה עודכנה ונוספו "+(selUnits.length-1)+" יחידות ✓":selUnits.length+" הזמנות נשמרו ✓"):(ex?"ההזמנה עודכנה":"ההזמנה נשמרה ✓"));
       openDetails(newId,true);
     }catch(e){$("#fSave").disabled=false;err(e&&e.code==="quota_exceeded"?"נגמר המקום במאגר הנתונים.":"השמירה נכשלה – נסו שוב. ("+((e&&e.code)||"שגיאה")+")")}
@@ -950,7 +986,7 @@ function openDetails(id,justSaved){
     const st=bState(b);
     openSheet(b.guestName,`
      ${justSaved?'<div class="card" style="background:var(--okBg);border-color:#a9d6bb;color:#174d31">✓ ההזמנה נשמרה ביומן</div>':""}
-     ${(()=>{const k=b.customerId||("n:"+b.guestName);const n=custBookings(k).length;return `<button class="btn" id="dCust" style="width:100%;margin-bottom:12px;text-align:right">👤 כרטיס לקוח והיסטוריה · ${n} הזמנות${n>1?" (לקוח חוזר)":""} ‹</button>`})()}
+     ${(()=>{const k=b.customerId||("n:"+b.guestName);const n=custBookings(k).length;const r=rateOf(k);const rn=rateNoteOf(k);return (r==="bad"?`<div class="card" style="background:#fbe3e3;border-color:#c62828;color:#8e1c1c;font-weight:600">🔴 לקוח בעייתי${rn?" – "+esc(rn):""}</div>`:"")+`<button class="btn" id="dCust" style="width:100%;margin-bottom:12px;text-align:right">👤 כרטיס לקוח והיסטוריה · ${n} הזמנות${n>1?" (לקוח חוזר)":""} · ${rPill(r)} ‹</button>`})()}
      ${b.olr?'<div style="font-size:12px;color:var(--muted);margin:-6px 2px 10px">יובא מהמערכת הישנה (Check-in) · מס׳ '+esc(id.replace("olr",""))+'</div>':""}
      <div class="box"><dl class="kv">
        <dt>יחידה</dt><dd>${esc(unitName(b.unitId))}</dd>
