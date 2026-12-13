@@ -304,6 +304,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .rp-note{font-size:12px;color:var(--muted);text-align:center;margin:18px 10px 6px;line-height:1.5}
 .rp-kpis.two{margin-top:2px}
 nav.tabs button{min-width:0}
+.pnq{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}.pnq button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 11px;font-size:13px;color:var(--ink)}.pnq button.on{background:var(--brand);border-color:var(--brand);color:#fff}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="sb-store.js"></script>
@@ -507,6 +508,7 @@ function payRow(p,i,del){const k=p.kind==="deposit"?"מקדמה":"תשלום";co
 function paySummary(tot,sum){const bal=Math.max(0,tot-sum),over=sum-tot;
   return `<div class="psum">שולם <b>${money(sum)}</b> מתוך ${money(tot)} · ${over>0?`<span style="color:var(--danger)">חריגה של ${money(over)} מעל מחיר ההזמנה</span>`:bal>0?`יתרה <b>${money(bal)}</b>`:`<span style="color:var(--ok)">שולם במלואו ✓</span>`}</div>`}
 function payShort(b){if(b.paid)return "✓ שולם "+payIcons(b);const s=paidSum(b);if(s>0){const t=Number(b.total)||0;const f=n=>Number(n).toLocaleString("he-IL");return "✓ "+(t?f(s)+"/"+f(t)+" ₪":money(s))+" "+payIcons(b)}return ""}
+const PAY_NOTES={transfer:["העברה לחשבון 157289","ביט","פייבוקס"],cash:["שולם לאורן","שולם לארז","שולם לאוריאל","שולם לשמואל"]};
 function payDialog(title,suggest,lastMethod){return new Promise(res=>{
   const rows=[{amount:suggest>0?suggest:"",method:lastMethod||"",note:""}];
   const box=$("#dlgMsg");
@@ -515,12 +517,14 @@ function payDialog(title,suggest,lastMethod){return new Promise(res=>{
     ${rows.map((r,i)=>`<div class="pdrow">
       <div style="display:flex;gap:8px;align-items:center"><input type="number" inputmode="decimal" class="pdAmt" data-i="${i}" value="${esc(r.amount)}" placeholder="סכום ₪" style="flex:1">${rows.length>1?`<button type="button" class="pdel" data-rm="${i}">✕</button>`:""}</div>
       <div class="seg">${Object.entries(PAY).map(([k,v])=>`<button type="button" data-i="${i}" data-v="${k}" class="${r.method===k?"on":""}">${v.i} ${v.l}</button>`).join("")}</div>
-      <input type="text" class="pdNote" data-i="${i}" value="${esc(r.note)}" placeholder="הערה (אסמכתא, 4 ספרות, מי שילם…)"></div>`).join("")}
+      <input type="text" class="pdNote" data-i="${i}" value="${esc(r.note)}" placeholder="הערה (אסמכתא, 4 ספרות, מי שילם…)">${(PAY_NOTES[r.method]||[]).length?`<div class="pnq">${PAY_NOTES[r.method].map(t=>`<button type="button" data-i="${i}" data-pn="${esc(t)}" class="${r.note===t?"on":""}">${esc(t)}</button>`).join("")}</div>`:""}</div>`).join("")}
     <button type="button" class="btn sm" id="pdAdd" style="margin-bottom:8px">+ פיצול לאמצעי תשלום נוסף</button>
     <div class="err" id="pdErr"></div>`;
     box.querySelectorAll(".pdAmt").forEach(el=>el.oninput=()=>rows[+el.dataset.i].amount=el.value);
     box.querySelectorAll(".pdNote").forEach(el=>el.oninput=()=>rows[+el.dataset.i].note=el.value);
     box.querySelectorAll(".seg button").forEach(btn=>btn.onclick=()=>{rows[+btn.dataset.i].method=btn.dataset.v;draw()});
+    box.querySelectorAll("[data-pn]").forEach(btn=>btn.onclick=()=>{const r=rows[+btn.dataset.i],t=btn.dataset.pn,all=Object.values(PAY_NOTES).flat();const cur=(r.note||"").trim();
+      r.note=(!cur||all.includes(cur))?t:(cur.includes(t)?cur:cur+" · "+t);draw()});
     box.querySelectorAll("[data-rm]").forEach(btn=>btn.onclick=()=>{rows.splice(+btn.dataset.rm,1);draw()});
     $("#pdAdd").onclick=()=>{const used=rows.reduce((a,r)=>a+(+r.amount||0),0);rows.push({amount:suggest>used?suggest-used:"",method:"",note:""});draw()};}
   draw();
