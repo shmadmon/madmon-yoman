@@ -470,6 +470,11 @@ function ask(msg,okLabel,danger){return new Promise(res=>{$("#dlgMsg").textConte
 function overlaps(unitId,arr,dep,excludeId){
   for(const [id,b] of bookings){if(id===excludeId||b.unitId!==unitId)continue;if(b.arrival<dep&&b.departure>arr)return b}return null}
 function guestCount(b){return (Number(b.adults)||0)+(Number(b.kids)||0)+(Number(b.babies)||0)}
+/* group bookings: one main booking (holds price & payments) + member bookings (groupOf → main id) */
+function grpMainId(id,b){b=b||bookings.get(id);return b&&b.groupOf&&bookings.has(b.groupOf)?b.groupOf:id}
+function grpMain(b){return b&&b.groupOf&&bookings.get(b.groupOf)||b}
+function grpMembers(mainId){return [...bookings].filter(([,x])=>x.groupOf===mainId)}
+function grpUnitsOf(mainId){const m=bookings.get(mainId);if(!m)return[];return [m.unitId,...grpMembers(mainId).map(([,x])=>x.unitId)].sort((a,b)=>units.findIndex(u=>u.id===a)-units.findIndex(u=>u.id===b))}
 function bState(b){return b.receiptSent&&b.paid?"receipt":(b.paid?"paid":((b.depositPaid||paidSum(b)>0)?"deposit":(b.status||"confirmed")))}
 const STATE_LBL={receipt:"שולם ✓ נשלחה קבלה",paid:"שולם – טרם נשלחה קבלה",deposit:"שולם חלקית – יתרה פתוחה"};
 const PAY={transfer:{l:"העברה",i:"🏦"},cash:{l:"מזומן",i:"💵"},credit:{l:"אשראי",i:"💳"}};
@@ -595,11 +600,11 @@ function renderGrid(){
       const ca=Math.max(a,0), ce=Math.min(e,rangeDays);
       if(ce<=ca)continue;
       const right=uw+ca*W+2, width=(ce-ca)*W-4;
-      const st=b.type==="block"?"block":bState(b);
+      const pb=grpMain(b);const st=b.type==="block"?"block":bState(pb);
       const title=b.type==="block"?("חסום"+(b.notes?" · "+b.notes:"")):b.guestName+(b.notes?" / "+b.notes:"");
-      const ps=b.type==="block"?"":payShort(b);
-      const sub=b.type==="block"?"":`${b.adults||0}/${b.kids||0}/${b.babies||0}${ps?" · "+ps:(b.total?" · "+money(b.total):"")}`;
-      const pc=b.type==="block"?"":(b.receiptSent?" payRcpt":b.paid?" payFull":b.depositPaid?" payDep":"");
+      const ps=b.type==="block"?"":payShort(pb);
+      const sub=b.type==="block"?"":(b.groupOf&&pb!==b?"🔗 "+unitName(pb.unitId)+(ps?" · "+ps:""):`${b.adults||0}/${b.kids||0}/${b.babies||0}${pb.groupUnits&&pb.groupUnits.length>1?" · 🔗 "+pb.groupUnits.length+" יח׳":""}${ps?" · "+ps:(b.total?" · "+money(b.total):"")}`);
+      const pc=b.type==="block"?"":(pb.receiptSent?" payRcpt":pb.paid?" payFull":pb.depositPaid?" payDep":"");
       const rr=b.type==="block"?"regular":rateOf(bKey(b));
       h+=`<div class="bar st-${st}${pc}${rr!=="regular"?" rate-"+rr:""}" data-b="${esc(id)}" style="right:${right}px;width:${width}px"><b>${rr!=="regular"?`<i class="rdot" style="background:${RATE[rr].c}"></i>`:""}${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:""}</div>`;
     }
@@ -625,6 +630,7 @@ $("#grid").addEventListener("click",e=>{
 });
 /* hover tooltip with booking info (mouse only) */
 function tipHtml(id,b){
+  if(b&&b.groupOf){const m=grpMain(b);if(m!==b)return `<div style="font-size:12px;opacity:.85;margin-bottom:2px">🔗 ${esc(unitName(b.unitId))} – חלק מההזמנה של ${esc(unitName(m.unitId))}</div>`+tipHtml(grpMainId(id,b),m)}
   if(b.type==="block")return `<div class="tt">חסום · ${esc(unitName(b.unitId))}</div><div>${dmyFull(b.arrival)} – ${dmyFull(b.departure)}</div>${b.notes?`<div class="tn">${esc(b.notes)}</div>`:""}`;
   const st=bState(b);
   return `<div class="tdates">(${dmyFull(b.arrival)} – ${dmyFull(b.departure)}) · ${b.nights} לילות</div>
@@ -718,7 +724,8 @@ function weekendData(thu){const sun=addDays(thu,3);const order=units.map(u=>u.id
 function weekendText(thu){const L=weekendData(thu);const sat=addDays(thu,2);const i=dayInfo(sat);
   const par=i&&i.parasha?i.parasha:"";let tot=0,inc=0;
   const lines=[`סופ"ש ${par||dmy(thu)+"–"+dmy(addDays(thu,3))} – הזמנות וגבייה`,""];
-  for(const [,b] of L){const c=wkCollect(b);tot+=c.amt;inc+=Number(b.total)||0;const n=b.nights||1;
+  for(const [,b] of L){if(b.groupOf){const m=grpMain(b);if(m!==b){const n=b.nights||1;lines.push(`${unitName(b.unitId)} – ${String(b.guestName||"").trim()} | ${wkDays(b)} (${n===1?"לילה 1":n+" לילות"}) | חלק מההזמנה של ${unitName(m.unitId)}`);lines.push("");continue}}
+    const c=wkCollect(b);tot+=c.amt;inc+=Number(b.total)||0;const n=b.nights||1;
     const extra=/הגעה|מגיע/.test(b.notes||"")?" | "+String(b.notes).replace(/^\s*הגעה\s*/,"מגיעים ").replace(/\s*\.\s*$/,""):"";
     lines.push(`${unitName(b.unitId)} – ${String(b.guestName||"").trim()} | ${wkDays(b)} (${n===1?"לילה 1":n+" לילות"}) | ${wkGuests(b)}${extra}`);
     lines.push(c.amt>0?`לגבות: ${c.amt.toLocaleString("he-IL")} ₪`:"שולם הכל – לא לגבות");lines.push("")}
@@ -814,6 +821,7 @@ $("#shClose").onclick=closeSheet;$("#scrim").onclick=closeSheet;
 $("#fab").onclick=()=>{if(curView==="tasks")openTaskForm(null,tKind?{kind:tKind}:{});else openForm(null,{})};
 function stepper(id,val,min){return `<div class="stepper"><button type="button" data-st="${id}" data-dd="1">+</button><input id="${id}" type="number" inputmode="numeric" min="${min||0}" value="${val}"><button type="button" data-st="${id}" data-dd="-1">−</button></div>`}
 function openForm(id,pre){
+  if(id){const mid=grpMainId(id);if(mid!==id)id=mid}
   const ex=id?bookings.get(id):null;
   const b=Object.assign({type:"booking",unitId:"",arrival:todayStr(),nights:1,guestName:"",phone:"",email:"",adults:2,kids:0,babies:0,crib:false,
     board:"RO",total:"",discount:0,deposit:0,paid:false,depositPaid:false,source:"טלפון",status:"confirmed",notes:"",internalNotes:""},ex||{},pre||{});
@@ -857,7 +865,7 @@ function openForm(id,pre){
    <div class="box" id="rateWrap" style="${isBlock?"display:none":""}"><h4>דירוג הלקוח</h4>${rateSeg("fRate",ex?rateOf(bKey(b)):"regular")}<div class="fg" style="margin:8px 0 0"><input type="text" id="fRateNote" value="${esc(ex?rateNoteOf(bKey(b)):"")}" placeholder="סיבה (לא חובה)"></div><div id="fRateWarn"></div></div>
    <div class="err" id="fErr"></div>`,
    `<button class="btn primary" id="fSave">${ex?"שמור שינויים":"שמור הזמנה"}</button><button class="btn" id="fCancel">ביטול</button>`);
-  let selUnits=b.unitId?[b.unitId]:[], type=b.type, status=b.status, source=b.source;let unitPrice={};
+  let selUnits=ex&&ex.type==="booking"?grpUnitsOf(id):(b.unitId?[b.unitId]:[]), type=b.type, status=b.status, source=b.source;let unitPrice={};
   const multiOK=()=>type==="booking";
   const sb=$("#shBody");
   sb.querySelectorAll("[data-st]").forEach(btn=>btn.onclick=()=>{const i=$("#"+btn.dataset.st);i.value=Math.max(+i.min||0,(+i.value||0)+(+btn.dataset.dd));i.dispatchEvent(new Event("input"))});
@@ -887,7 +895,7 @@ function openForm(id,pre){
     $("#fUnits").innerHTML=units.map(u=>{const c=overlaps(u.id,a,dep(),id);
       return `<button type="button" class="chip ${c?"busy":"free"} ${selUnits.includes(u.id)?"sel":""}" data-u="${esc(u.id)}">${esc(u.name)}<small>${c?(c.type==="block"?"חסום":"תפוס – "+esc(c.guestName)):(u.type?esc(u.type)+" · ":"")+(c?"":"פנוי")}</small></button>`}).join("");
     $("#fUnits").querySelectorAll(".chip").forEach(ch=>ch.onclick=()=>{const u=ch.dataset.u;
-      if(multiOK()){if(selUnits.includes(u))selUnits=selUnits.filter(x=>x!==u);else selUnits=[...selUnits,u];selUnits.sort((x,y)=>units.findIndex(q=>q.id===x)-units.findIndex(q=>q.id===y));splitPrice()}else selUnits=[u];
+      if(multiOK()){if(selUnits.includes(u))selUnits=selUnits.filter(x=>x!==u);else selUnits=[...selUnits,u];selUnits.sort((x,y)=>units.findIndex(q=>q.id===x)-units.findIndex(q=>q.id===y))}else selUnits=[u];
       refreshDates()});
     const busy=selUnits.map(u=>[u,overlaps(u,a,dep(),id)]).filter(x=>x[1]);
     $("#fUnitErr").textContent=busy.length?"שימו לב: תפוס בתאריכים האלה – "+busy.map(([u,c])=>unitName(u)+" ("+(c.type==="block"?"חסימה":c.guestName)+" "+dmy(c.arrival)+"–"+dmy(c.departure)+")").join(", "):"";
@@ -896,14 +904,10 @@ function openForm(id,pre){
   function splitPrice(){if(selUnits.length<2)return;const t=+$("#fTotal").value||0;const each=Math.floor(t/selUnits.length);unitPrice={};selUnits.forEach((u,i)=>unitPrice[u]=i===0?t-each*(selUnits.length-1):each)}
   function drawMulti(){const el=$("#fMulti");if(!el)return;$("#fMultiHint")&&($("#fMultiHint").style.display=multiOK()?"":"none");
     if(!multiOK()||selUnits.length<2){el.innerHTML="";return}
-    selUnits.forEach(u=>{if(unitPrice[u]==null)unitPrice[u]=0});
-    el.innerHTML=`<div class="datesum" style="margin-top:8px"><b>${selUnits.length} יחידות לאותו אורח</b> – תיווצר הזמנה נפרדת לכל יחידה, באותם תאריכים. מחיר לכל יחידה:</div>`+
-      selUnits.map(u=>`<div class="two" style="align-items:center;margin-top:6px"><div style="font-weight:500">${esc(unitName(u))}</div><div class="fg" style="margin:0"><input type="number" inputmode="decimal" data-up="${esc(u)}" value="${unitPrice[u]}"></div></div>`).join("")+
-      `<div style="font-size:12.5px;color:var(--muted);margin-top:6px">המחיר הכולל מתעדכן לפי הסכום. תשלומים שנרשמים כאן נשמרים על ${esc(unitName(ex&&selUnits.includes(ex.unitId)?ex.unitId:selUnits[0]))}.</div>`;
-    el.querySelectorAll("[data-up]").forEach(i=>i.oninput=()=>{unitPrice[i.dataset.up]=+i.value||0;$("#fTotal").value=selUnits.reduce((a,u)=>a+(+unitPrice[u]||0),0);refreshMoney()})}
+    el.innerHTML=`<div class="datesum" style="margin-top:8px"><b>🔗 ${selUnits.length} יחידות לאותו אורח</b> – ${esc(selUnits.map(unitName).join(", "))}. המחיר והתשלומים הם על כל ההזמנה יחד, וכל היחידות נצבעות לפי מצב התשלום.</div>`}
   function refreshMoney(){const t=+$("#fTotal").value||0,ps=pays.reduce((a,p)=>a+(+p.amount||0),0);$("#fBal").value=money(Math.max(0,t-ps));drawPays()}
   $("#fArr").oninput=refreshDates;$("#fNights").oninput=refreshDates;
-  ["fTotal","fDep"].forEach(i=>$("#"+i).oninput=()=>{if(i==="fTotal"&&selUnits.length>1){splitPrice();drawMulti()}refreshMoney()});
+  ["fTotal","fDep"].forEach(i=>$("#"+i).oninput=refreshMoney);
   refreshDates();refreshMoney();
   // customer autocomplete
   function suggest(box,q,byPhone){
@@ -948,26 +952,30 @@ function openForm(id,pre){
       if(data.receiptSent&&sumP<data.total&&!(await ask("סומן 'נשלחה קבלה' אבל ההזמנה עוד לא שולמה במלואו – הסימון יבוטל. להמשיך?","המשך",true)))return;
       applyPays(data);
     }else{data.guestName="חסום"}
-    const busyU=selUnits.map(u=>[u,overlaps(u,a,d,id)]).filter(x=>x[1]);
+    const myMem=new Set(id?grpMembers(id).map(([k])=>k):[]);
+    const busyU=selUnits.map(u=>[u,overlaps(u,a,d,id)]).filter(x=>x[1]&&!(x[1].groupOf&&x[1].groupOf===id)&&![...myMem].some(k=>bookings.get(k)===x[1]));
     if(busyU.length&&!(await ask(busyU.map(([u,c])=>"היחידה "+unitName(u)+" תפוסה בחלק מהתאריכים ("+(c.type==="block"?"חסימה":c.guestName)+")").join("\n")+". לשמור בכל זאת?","שמור בכל זאת",true)))return;
     data.createdAt=(ex&&ex.createdAt)||new Date().toISOString();
     const newId=id||("b"+uid());
     $("#fSave").disabled=true;
     try{
-      if(selUnits.length>1&&type==="booking"){
-        const mainU=ex&&selUnits.includes(ex.unitId)?ex.unitId:selUnits[0];const order=[mainU,...selUnits.filter(u=>u!==mainU)];
-        const gid=(ex&&ex.groupId)||("g"+uid());const names=selUnits.map(unitName).join(", ");
+      if(type==="booking"&&(selUnits.length>1||(ex&&grpMembers(newId).length))){
+        const mainU=ex&&selUnits.includes(ex.unitId)?ex.unitId:selUnits[0];
         data.internalNotes=String(data.internalNotes||"").replace(/\n?הזמנה קבוצתית: [^\n]*/g,"").trim();
-        for(let i=0;i<order.length;i++){const u=order[i];const d2=JSON.parse(JSON.stringify(data));
-          d2.unitId=u;d2.total=+unitPrice[u]||0;d2.groupId=gid;d2.groupUnits=selUnits.slice();
-          d2.internalNotes=((d2.internalNotes?d2.internalNotes+"\n":"")+"הזמנה קבוצתית: "+names).trim();
-          if(i>0){d2.payments=[];d2.deposit=0;d2.receiptSent=false}
-          applyPays(d2);await saveBooking(i===0?newId:("b"+uid()),d2)}
+        const main=JSON.parse(JSON.stringify(data));main.unitId=mainU;main.groupUnits=selUnits.length>1?selUnits.slice():[];delete main.groupOf;delete main.groupId;applyPays(main);
+        await saveBooking(newId,main);
+        const mem=grpMembers(newId);const have=new Map(mem.map(([k,x])=>[x.unitId,k]));
+        for(const u of selUnits){if(u===mainU)continue;
+          const m={type:"booking",unitId:u,arrival:main.arrival,departure:main.departure,nights:main.nights,guestName:main.guestName,phone:main.phone||"",email:main.email||"",customerId:main.customerId,
+            adults:0,kids:0,babies:0,crib:false,board:main.board,total:0,discount:0,deposit:0,payments:[],paid:false,depositPaid:false,receiptSent:false,source:main.source,status:main.status,
+            notes:main.notes||"",internalNotes:"",groupOf:newId,createdAt:main.createdAt,updatedAt:main.updatedAt};
+          await saveBooking(have.get(u)||("b"+uid()),m)}
+        for(const [k,x] of mem)if(!selUnits.includes(x.unitId)||x.unitId===mainU)await deleteBooking(k);
       }else
       await saveBooking(newId,data);
       if(type==="booking"&&data.customerId.startsWith("p"))await saveCustomer(data.customerId,{name:data.guestName,phone:data.phone,email:data.email,updatedAt:data.updatedAt});
       if(type==="booking"){const k=data.customerId||("n:"+data.guestName);const nt=$("#fRateNote").value.trim();if(fRate!==rateOf(k)||nt!==rateNoteOf(k))await saveRating(k,fRate,nt,{name:data.guestName,phone:data.phone})}
-      toast(selUnits.length>1&&type==="booking"?(ex?"ההזמנה עודכנה ונוספו "+(selUnits.length-1)+" יחידות ✓":selUnits.length+" הזמנות נשמרו ✓"):(ex?"ההזמנה עודכנה":"ההזמנה נשמרה ✓"));
+      toast(selUnits.length>1&&type==="booking"?("ההזמנה נשמרה על "+selUnits.length+" יחידות ✓"):(ex?"ההזמנה עודכנה":"ההזמנה נשמרה ✓"));
       openDetails(newId,true);
     }catch(e){$("#fSave").disabled=false;err(e&&e.code==="quota_exceeded"?"נגמר המקום במאגר הנתונים.":"השמירה נכשלה – נסו שוב. ("+((e&&e.code)||"שגיאה")+")")}
   };
@@ -978,6 +986,7 @@ function confirmText(b){
   return `שלום ${b.guestName},\nתודה שבחרתם ב${BIZ.name}!\nפרטי ההזמנה:\n${unitName(b.unitId)}\nהגעה: ${longDate(b.arrival)}\nעזיבה: ${longDate(b.departure)}\n${b.nights} לילות · ${guestCount(b)} אורחים\nסה״כ: ${money(b.total)}${b.deposit?`\nמקדמה: ${money(b.deposit)}${b.depositPaid?" (התקבלה)":""}`:""}\nיתרה לתשלום: ${b.paid?"₪0":money(balance(b))}\n\nכתובת: ${BIZ.address}\nטלפון: ${BIZ.phone}\nנשמח לארח אתכם!`;
 }
 function openDetails(id,justSaved){
+  {const mid=grpMainId(id);if(mid!==id)id=mid}
   const b=bookings.get(id);if(!b){closeSheet();return}
   if(b.type==="block"){
     openSheet("חסימה",`<div class="box"><dl class="kv"><dt>יחידה</dt><dd>${esc(unitName(b.unitId))}</dd><dt>מ-</dt><dd>${esc(longDate(b.arrival))}</dd><dt>עד</dt><dd>${esc(longDate(b.departure))}</dd><dt>סיבה</dt><dd>${esc(b.notes||"—")}</dd></dl></div>`,
@@ -989,7 +998,7 @@ function openDetails(id,justSaved){
      ${(()=>{const k=b.customerId||("n:"+b.guestName);const n=custBookings(k).length;const r=rateOf(k);const rn=rateNoteOf(k);return (r==="bad"?`<div class="card" style="background:#fbe3e3;border-color:#c62828;color:#8e1c1c;font-weight:600">🔴 לקוח בעייתי${rn?" – "+esc(rn):""}</div>`:"")+`<button class="btn" id="dCust" style="width:100%;margin-bottom:12px;text-align:right">👤 כרטיס לקוח והיסטוריה · ${n} הזמנות${n>1?" (לקוח חוזר)":""} · ${rPill(r)} ‹</button>`})()}
      ${b.olr?'<div style="font-size:12px;color:var(--muted);margin:-6px 2px 10px">יובא מהמערכת הישנה (Check-in) · מס׳ '+esc(id.replace("olr",""))+'</div>':""}
      <div class="box"><dl class="kv">
-       <dt>יחידה</dt><dd>${esc(unitName(b.unitId))}</dd>
+       <dt>${grpMembers(id).length?"יחידות":"יחידה"}</dt><dd>${grpMembers(id).length?esc(grpUnitsOf(id).map(unitName).join(", "))+` <span class="pill" style="background:var(--brandSoft);color:var(--brand)">🔗 ${grpUnitsOf(id).length} יחידות</span>`:esc(unitName(b.unitId))}</dd>
        <dt>הגעה</dt><dd>${esc(longDate(b.arrival))}</dd>
        <dt>עזיבה</dt><dd>${esc(longDate(b.departure))}</dd>
        <dt>לילות</dt><dd>${b.nights}</dd>
@@ -1049,7 +1058,7 @@ function openDetails(id,justSaved){
   }
   $("#dEdit").onclick=()=>openForm(id);
   $("#dDel").onclick=async()=>{if(await ask(b.type==="block"?"לבטל את החסימה?":"למחוק את ההזמנה של "+b.guestName+"? לא ניתן לשחזר.",b.type==="block"?"פתח":"מחק",true)){
-    try{await deleteBooking(id);toast(b.type==="block"?"היחידה נפתחה":"ההזמנה נמחקה");closeSheet()}catch(e){toast("המחיקה נכשלה")}}};
+    try{for(const [mid] of grpMembers(id))await deleteBooking(mid);await deleteBooking(id);toast(b.type==="block"?"היחידה נפתחה":"ההזמנה נמחקה");closeSheet()}catch(e){toast("המחיקה נכשלה")}}};
 }
 
 /* ---------- settings ---------- */
