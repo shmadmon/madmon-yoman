@@ -348,6 +348,7 @@ nav.tabs button{min-width:0}
         <button class="tb" data-days="7">7</button>
         <button class="tb on" data-days="14">14</button>
         <button class="tb" data-days="30">30</button>
+        <button class="tb" id="askTop" title="עזרה – שאלה חופשית על המידע ביומן" style="font-size:13px;white-space:nowrap">💬 עזרה</button>
         <button class="tb" id="wkTop" title="סיכום סוף שבוע לעובד" style="font-size:13px;white-space:nowrap">📋 סופ"ש</button>
       </div>
       <div id="gridWrap"><div id="grid"></div>
@@ -754,6 +755,32 @@ function openWeekend(thu){wkThu=thu||wkThu||nextThu();const t=weekendText(wkThu)
 }
 
 $("#wkTop").onclick=()=>openWeekend(nextThu());
+/* ---------- עזרה: שאלה חופשית ---------- */
+let askHist=[];
+function askRender(){const el=$("#askLog");if(!el)return;el.innerHTML=askHist.map(h=>`<div class="card" style="margin-bottom:8px"><div style="font-weight:600;margin-bottom:6px">❓ ${esc(h.q)}</div><div style="white-space:pre-wrap;line-height:1.5;${h.err?"color:var(--danger)":""}">${h.a===null?'<span style="color:var(--muted)">מחפש ביומן…</span>':esc(h.a)}</div></div>`).join("");el.scrollTop=el.scrollHeight}
+function openAsk(){
+  const ex=["מתי התארחה אצלנו לאחרונה משפחת כהן?","כמה הזמנות היו בצימר 4 בשנה האחרונה?","מה סך ההכנסות בנובמבר 2026?","אילו הזמנות עוד לא שולמו בסופ\"ש הקרוב?","מי הלקוחות שהגיעו הכי הרבה פעמים?"];
+  openSheet("💬 עזרה – שאלה על המידע ביומן",`<div style="color:var(--muted);font-size:13px;margin-bottom:8px">אפשר לשאול כל שאלה על ההזמנות, הלקוחות וההכנסות. העזרה רק קוראת מידע ולא משנה כלום.</div>
+    <div class="pnq" id="askEx" style="margin-bottom:10px">${ex.map(x=>`<button type="button">${esc(x)}</button>`).join("")}</div>
+    <div id="askLog" style="max-height:50vh;overflow:auto"></div>
+    <div class="fg" style="margin-top:8px"><textarea id="askQ" placeholder="למשל: מתי התארחה אצלנו לאחרונה משפחת לוי?" style="min-height:70px"></textarea></div>`,
+    `<button class="btn primary" id="askGo">שאל</button>${askHist.length?'<button class="btn" id="askClr">שיחה חדשה</button>':""}`);
+  askRender();
+  $("#askEx").querySelectorAll("button").forEach(b=>b.onclick=()=>{$("#askQ").value=b.textContent;$("#askQ").focus()});
+  if($("#askClr"))$("#askClr").onclick=()=>{askHist=[];openAsk()};
+  $("#askQ").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#askGo").click()}};
+  $("#askGo").onclick=async()=>{const q=$("#askQ").value.trim();if(!q)return;
+    const btn=$("#askGo");btn.disabled=true;$("#askQ").value="";
+    const h={q,a:null};const hist=askHist.filter(x=>x.a&&!x.err).slice(-3);askHist.push(h);askRender();
+    try{if(!window.sbClient)throw new Error("אין חיבור");
+      const {data,error}=await window.sbClient.functions.invoke("ask",{body:{question:q,history:hist}});
+      if(error)throw error;
+      if(data&&data.ok)h.a=data.answer;else{h.a=(data&&data.message)||"לא התקבלה תשובה";h.err=true}
+    }catch(e){h.a="התשובה נכשלה – נסה שוב בעוד רגע.";h.err=true}
+    btn.disabled=false;askRender()};
+  setTimeout(()=>$("#askQ")&&$("#askQ").focus(),100);
+}
+$("#askTop").onclick=openAsk;
 /* ---------- customer rating ---------- */
 const RATE={bad:{l:"בעייתי",c:"#c62828",bg:"#fbe3e3",i:"🔴"},regular:{l:"רגיל",c:"#2f63b0",bg:"#e3ecf9",i:"🔵"},vip:{l:"VIP",c:"#b8901a",bg:"#fbf0cf",i:"🟡"}};
 function custRec(k){if(!k)return null;const c=customers.get(k),o=olrCustomers[k];if(!c&&!o)return null;return {...(o||{}),...(c||{})}}
