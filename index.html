@@ -458,6 +458,7 @@ const $=s=>document.querySelector(s);
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(n){n=Number(n)||0;return "₪"+n.toLocaleString("he-IL")}
 function digits(p){return String(p||"").replace(/\D/g,"")}
+function phones(){const out=[];for(const p of arguments){for(const x of String(p||"").split(/[\/,;|\n]+|\s{2,}|\sאו\s|\sו(?=0)/)){const d=digits(x);if(d.length>=9&&!out.some(o=>digits(o)===d))out.push(x.trim())}}if(!out.length){for(const p of arguments){if(digits(p).length)return [String(p).trim()]}}return out}
 function waNum(p){let d=digits(p);if(d.startsWith("0"))d="972"+d.slice(1);return d}
 function unitName(id){const u=units.find(x=>x.id===id);return u?u.name:"יחידה שנמחקה"}
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",m.length>40?5000:2200)}
@@ -826,7 +827,7 @@ function openCustomer(key){
       <div class="fg"><label>הערות על הלקוח</label><textarea id="ceNotes">${esc(c.custNotes||"")}</textarea></div>
       <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="ceProp" checked> לעדכן את השם/טלפון/מייל גם בהזמנות של הלקוח (${custBookings(key).length})</label>
       <div class="acts"><button type="button" class="btn sm primary" id="ceSave">שמור פרטים</button><button type="button" class="btn sm" id="ceCancel">ביטול</button></div></div>
-    ${c.phone?`<div class="acts" id="cActs"><a class="btn sm wa" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener">וואטסאפ</a><a class="btn sm" href="tel:${digits(c.phone)}">חיוג ${esc(c.phone)}</a></div>`:""}</div>
+    ${phones(c.phone,c.phone2).length?`<div id="cActs">${phones(c.phone,c.phone2).map(ph=>`<div class="acts"><a class="btn sm wa" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener">וואטסאפ</a><a class="btn sm" href="tel:${digits(ph)}">📞 חיוג ${esc(ph)}</a></div>`).join("")}</div>`:""}</div>
     ${bs.length?`<div class="stats"><div class="stat"><b>${bs.length}</b><small>הזמנות</small></div><div class="stat"><b>${nights}</b><small>לילות</small></div><div class="stat"><b style="font-size:17px">${money(spent)}</b><small>סה״כ</small></div></div>`:""}
     <h2 style="font-size:14px;color:var(--muted)">היסטוריית הזמנות (${bs.length})${bs.length?" · ראשונה "+dmyFull(bs[bs.length-1][1].arrival):""}</h2>
     ${bs.map(([id,b])=>histRow(id,b,t)).join("")||'<div class="empty">אין הזמנות</div>'}`,
@@ -1055,8 +1056,8 @@ function openDetails(id,justSaved){
      <div class="box"><h4>יצירת קשר ואישור הזמנה</h4>
        <div>${esc(b.phone||"אין טלפון")}${b.email?" · "+esc(b.email):""}</div>
        <div class="acts">
-         ${b.phone?`<a class="btn sm wa" href="https://wa.me/${waNum(b.phone)}?text=${encodeURIComponent(confirmText(b))}" target="_blank" rel="noopener">שלח אישור בוואטסאפ</a>
-         <a class="btn sm" href="tel:${digits(b.phone)}">חיוג</a>`:""}
+         ${(()=>{const ps=phones(b.phone);if(!ps.length)return "";const many=ps.length>1;return ps.map(ph=>`<a class="btn sm wa" href="https://wa.me/${waNum(ph)}?text=${encodeURIComponent(confirmText(b))}" target="_blank" rel="noopener">שלח אישור בוואטסאפ${many?" · "+esc(ph):""}</a>
+         <a class="btn sm" href="tel:${digits(ph)}">📞 חיוג${many?" "+esc(ph):""}</a>`).join("")})()}
          <button class="btn sm" id="dCopy">העתק נוסח אישור</button>
        </div>
        <div class="msgbox" id="dMsg">${esc(confirmText(b))}</div>
