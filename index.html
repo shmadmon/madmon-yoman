@@ -459,6 +459,8 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;",
 function money(n){n=Number(n)||0;return "₪"+n.toLocaleString("he-IL")}
 function digits(p){return String(p||"").replace(/\D/g,"")}
 function phones(){const out=[];for(const p of arguments){for(const x of String(p||"").split(/[\/,;|\n]+|\s{2,}|\sאו\s|\sו(?=0)/)){const d=digits(x);if(d.length>=9&&!out.some(o=>digits(o)===d))out.push(x.trim())}}if(!out.length){for(const p of arguments){if(digits(p).length)return [String(p).trim()]}}return out}
+function custPhones(c){return phones(c&&c.phone,c&&c.phone2,...((c&&c.extraPhones)||[]))}
+function firstDigits(p){const ps=phones(p);return ps.length?digits(ps[0]):""}
 function waNum(p){let d=digits(p);if(d.startsWith("0"))d="972"+d.slice(1);return d}
 function unitName(id){const u=units.find(x=>x.id===id);return u?u.name:"יחידה שנמחקה"}
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",m.length>40?5000:2200)}
@@ -766,7 +768,7 @@ async function saveRating(k,r,note,extra){const base=custRec(k)||{};const cur=cu
   customers.set(k,n);if(db)await db.doc("customers/"+k).set(n)}
 async function editCustomer(key,f,prop){
   const base=custRec(key)||{};const cur=customers.get(key)||{};const now=new Date().toISOString();
-  const d=digits(f.phone);let nk=key;
+  const d=firstDigits(f.phone);let nk=key;
   if(d&&key!=="p"+d&&(key.startsWith("p")||key.startsWith("n:")))nk="p"+d; // phone defines the customer id
   else if(!d&&key.startsWith("n:"))nk=key;
   const target=nk===key?cur:{...(customers.get(nk)||{})};
@@ -797,7 +799,7 @@ function cTags(c){const r=c.key?rateOf(c.key):"regular";return " "+rPill(r)}
 function cTagsOld(c){return (c.blacklist?' <span class="pill" style="background:#f6e0e0;color:var(--danger)">רשימה שחורה</span>':"")+(c.vip?' <span class="pill" style="background:#fbecd0;color:#6b4a10">VIP</span>':"")}
 function renderCust(){
   const q=($("#custSearch").value||"").trim();const qd=digits(q);
-  let list=allCustomers().filter(c=>!q||(c.name||"").includes(q)||(qd&&digits(c.phone).includes(qd)));
+  let list=allCustomers().filter(c=>!q||(c.name||"").includes(q)||(qd&&custPhones(c).some(p=>digits(p).includes(qd))));
   if(custRateF!=="all")list=list.filter(c=>rateOf(c.key)===custRateF);
   list.sort((a,b)=>(b.last||"").localeCompare(a.last||""));
   $("#custList").innerHTML=`<div class="pnq" id="custRF" style="margin:0 0 8px">${[["all","הכל"],["vip","🟡 VIP"],["bad","🔴 בעייתיים"],["regular","🔵 רגילים"]].map(([k,l])=>`<button type="button" data-rf="${k}" class="${custRateF===k?"on":""}">${l}</button>`).join("")}</div><div style="color:var(--muted);font-size:13px;margin:0 2px 8px">${list.length.toLocaleString("he-IL")} לקוחות${list.length>200?" · מוצגים 200 – חפשו לפי שם או טלפון":""}</div>`+list.slice(0,200).map(c=>`<div class="card lrow" data-c="${esc(c.key)}"><div class="grow"><div class="t">${esc(c.name)}${cTags(c)}</div>
@@ -816,18 +818,17 @@ function openCustomer(key){
   const spent=bs.reduce((a,[,b])=>a+(Number(b.total)||0),0),nights=bs.reduce((a,[,b])=>a+(Number(b.nights)||0),0);
   const t=todayStr();const upcoming=bs.filter(([,b])=>b.departure>t);
   const cr=rateOf(key);
-  openSheet("כרטיס לקוח",`<div class="box"><h4>דירוג הלקוח</h4>${rateSeg("cRate",cr)}<div class="fg" style="margin:8px 0 0"><input type="text" id="cRateNote" value="${esc(rateNoteOf(key))}" placeholder="סיבה (לא חובה) – למשל: השאיר נזק / לקוח קבוע"></div><button type="button" class="btn sm primary" id="cRateSave" style="margin-top:8px">שמור דירוג</button></div><div class="box">${c.blacklist&&!(custRec(key)||{}).rating?'<div class="card" style="background:#f6e0e0;color:var(--danger);border-color:#e8b9c2">⚠️ הלקוח מסומן ברשימה השחורה במערכת הישנה</div>':""}<div id="cView"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h4 style="margin:0">פרטי הלקוח</h4><button type="button" class="btn sm" id="cEdit">✏️ עריכה</button></div><dl class="kv"><dt>שם</dt><dd>${esc(c.name)}${cTags(c)}</dd><dt>טלפון</dt><dd>${esc(c.phone||"—")}</dd>${c.phone2?`<dt>טלפון נוסף</dt><dd>${esc(c.phone2)}</dd>`:""}<dt>מייל</dt><dd>${esc(c.email||"—")}</dd>${c.city?`<dt>עיר</dt><dd>${esc(c.city)}</dd>`:""}${c.idNum?`<dt>ת.ז / ח.פ</dt><dd>${esc(c.idNum)}</dd>`:""}${c.custNotes?`<dt>הערות</dt><dd>${esc(c.custNotes)}</dd>`:""}${c.olrIds?`<dt>מס׳ במערכת הישנה</dt><dd>${esc(c.olrIds.join(", "))}</dd>`:""}</dl></div>
+  openSheet("כרטיס לקוח",`<div class="box"><h4>דירוג הלקוח</h4>${rateSeg("cRate",cr)}<div class="fg" style="margin:8px 0 0"><input type="text" id="cRateNote" value="${esc(rateNoteOf(key))}" placeholder="סיבה (לא חובה) – למשל: השאיר נזק / לקוח קבוע"></div><button type="button" class="btn sm primary" id="cRateSave" style="margin-top:8px">שמור דירוג</button></div><div class="box">${c.blacklist&&!(custRec(key)||{}).rating?'<div class="card" style="background:#f6e0e0;color:var(--danger);border-color:#e8b9c2">⚠️ הלקוח מסומן ברשימה השחורה במערכת הישנה</div>':""}<div id="cView"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h4 style="margin:0">פרטי הלקוח</h4><button type="button" class="btn sm" id="cEdit">✏️ עריכה</button></div><dl class="kv"><dt>שם</dt><dd>${esc(c.name)}${cTags(c)}</dd><dt>טלפון</dt><dd>${custPhones(c).length?custPhones(c).map(esc).join("<br>"):"—"}</dd><dt>מייל</dt><dd>${esc(c.email||"—")}</dd>${c.city?`<dt>עיר</dt><dd>${esc(c.city)}</dd>`:""}${c.idNum?`<dt>ת.ז / ח.פ</dt><dd>${esc(c.idNum)}</dd>`:""}${c.custNotes?`<dt>הערות</dt><dd>${esc(c.custNotes)}</dd>`:""}${c.olrIds?`<dt>מס׳ במערכת הישנה</dt><dd>${esc(c.olrIds.join(", "))}</dd>`:""}</dl></div>
     <div id="cEditBox" style="display:none"><h4>עריכת פרטי הלקוח</h4>
       <div class="fg"><label>שם מלא</label><input type="text" id="ceName" value="${esc(c.name||"")}"></div>
-      <div class="fg"><label>טלפון</label><input type="tel" id="cePhone" inputmode="tel" value="${esc(c.phone||"")}"></div>
-      <div class="fg"><label>טלפון נוסף</label><input type="tel" id="cePhone2" inputmode="tel" value="${esc(c.phone2||"")}"></div>
+      <div class="fg"><label>טלפונים (הראשון הוא הראשי)</label><div id="cePhones">${(custPhones(c).length?custPhones(c):[""]).map((ph,i)=>`<div class="cePh" style="display:flex;gap:6px;margin-bottom:6px"><input type="tel" inputmode="tel" value="${esc(ph)}" placeholder="050-0000000" style="flex:1">${i?'<button type="button" class="btn sm ceDel" aria-label="הסר">✕</button>':""}</div>`).join("")}</div><button type="button" class="btn sm" id="ceAddPh">+ הוסף מספר</button></div>
       <div class="fg"><label>מייל</label><input type="email" id="ceEmail" inputmode="email" value="${esc(c.email||"")}"></div>
       <div class="fg"><label>עיר</label><input type="text" id="ceCity" value="${esc(c.city||"")}"></div>
       <div class="fg"><label>ת.ז / ח.פ (לחשבונית)</label><input type="text" id="ceIdNum" inputmode="numeric" value="${esc(c.idNum||"")}"></div>
       <div class="fg"><label>הערות על הלקוח</label><textarea id="ceNotes">${esc(c.custNotes||"")}</textarea></div>
       <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:10px"><input type="checkbox" id="ceProp" checked> לעדכן את השם/טלפון/מייל גם בהזמנות של הלקוח (${custBookings(key).length})</label>
       <div class="acts"><button type="button" class="btn sm primary" id="ceSave">שמור פרטים</button><button type="button" class="btn sm" id="ceCancel">ביטול</button></div></div>
-    ${phones(c.phone,c.phone2).length?`<div id="cActs">${phones(c.phone,c.phone2).map(ph=>`<div class="acts"><a class="btn sm wa" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener">וואטסאפ</a><a class="btn sm" href="tel:${digits(ph)}">📞 חיוג ${esc(ph)}</a></div>`).join("")}</div>`:""}</div>
+    ${custPhones(c).length?`<div id="cActs">${custPhones(c).map(ph=>`<div class="acts"><a class="btn sm wa" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener">וואטסאפ</a><a class="btn sm" href="tel:${digits(ph)}">📞 חיוג ${esc(ph)}</a></div>`).join("")}</div>`:""}</div>
     ${bs.length?`<div class="stats"><div class="stat"><b>${bs.length}</b><small>הזמנות</small></div><div class="stat"><b>${nights}</b><small>לילות</small></div><div class="stat"><b style="font-size:17px">${money(spent)}</b><small>סה״כ</small></div></div>`:""}
     <h2 style="font-size:14px;color:var(--muted)">היסטוריית הזמנות (${bs.length})${bs.length?" · ראשונה "+dmyFull(bs[bs.length-1][1].arrival):""}</h2>
     ${bs.map(([id,b])=>histRow(id,b,t)).join("")||'<div class="empty">אין הזמנות</div>'}`,
@@ -836,9 +837,12 @@ function openCustomer(key){
   $("#newForCust").onclick=()=>openForm(null,{guestName:c.name,phone:c.phone||"",email:c.email||""});
   $("#cEdit").onclick=()=>{$("#cView").style.display="none";$("#cEditBox").style.display="";if($("#cActs"))$("#cActs").style.display="none";$("#ceName").focus()};
   $("#ceCancel").onclick=()=>openCustomer(key);
+  const bindDel=()=>$("#cePhones").querySelectorAll(".ceDel").forEach(b=>b.onclick=()=>b.parentElement.remove());bindDel();
+  $("#ceAddPh").onclick=()=>{const d=document.createElement("div");d.className="cePh";d.style.cssText="display:flex;gap:6px;margin-bottom:6px";d.innerHTML='<input type="tel" inputmode="tel" placeholder="050-0000000" style="flex:1"><button type="button" class="btn sm ceDel" aria-label="הסר">✕</button>';$("#cePhones").appendChild(d);bindDel();d.querySelector("input").focus()};
   $("#ceSave").onclick=async()=>{const name=$("#ceName").value.trim();if(!name){toast("צריך שם");return}
     const btn=$("#ceSave");btn.disabled=true;btn.textContent="שומר…";
-    try{const nk=await editCustomer(key,{name,phone:$("#cePhone").value.trim(),phone2:$("#cePhone2").value.trim(),email:$("#ceEmail").value.trim(),city:$("#ceCity").value.trim(),idNum:$("#ceIdNum").value.trim(),custNotes:$("#ceNotes").value.trim()},$("#ceProp").checked);
+    const phs=[...$("#cePhones").querySelectorAll("input")].map(x=>x.value.trim()).filter(x=>digits(x).length);
+    try{const nk=await editCustomer(key,{name,phone:phs[0]||"",phone2:phs[1]||"",extraPhones:phs.slice(1),email:$("#ceEmail").value.trim(),city:$("#ceCity").value.trim(),idNum:$("#ceIdNum").value.trim(),custNotes:$("#ceNotes").value.trim()},$("#ceProp").checked);
       toast("פרטי הלקוח נשמרו ✓");renderCurrent();if(curView==="cust")renderCust();openCustomer(nk)}
     catch(e){console.error(e);toast("שמירה נכשלה");btn.disabled=false;btn.textContent="שמור פרטים"}};
   let pickR=cr;bindRateSeg("cRate",r=>pickR=r);
@@ -873,7 +877,7 @@ function openForm(id,pre){
    <div class="box"><h4>איזו יחידה?</h4>${isBlock?"":'<div id="fMultiHint" style="font-size:12.5px;color:var(--muted);margin:-4px 0 8px">אפשר לבחור כמה יחידות לאותו אורח</div>'}<div class="chips" id="fUnits"></div><div class="err" id="fUnitErr"></div><div id="fMulti"></div></div>
    <div id="guestPart" style="${isBlock?"display:none":""}">
    <div class="box"><h4>אורח</h4>
-     <div class="fg"><label>טלפון</label><input type="tel" id="fPhone" inputmode="tel" value="${esc(b.phone)}" placeholder="050-0000000" autocomplete="off"><div id="phSugg"></div></div>
+     <div class="fg"><label>טלפון</label><input type="tel" id="fPhone" inputmode="tel" value="${esc(b.phone)}" placeholder="050-0000000" autocomplete="off"><div id="phSugg"></div><div id="fPh2Wrap" style="margin-top:6px;${b.phone2?"":"display:none"}"><input type="tel" id="fPhone2" inputmode="tel" value="${esc(b.phone2||"")}" placeholder="טלפון נוסף"></div><button type="button" class="btn sm" id="fAddPh2" style="margin-top:6px;${b.phone2?"display:none":""}">+ טלפון נוסף</button></div>
      <div class="fg"><label>שם המזמין</label><input type="text" id="fName" value="${esc(b.guestName)}" autocomplete="off"><div id="nmSugg"></div></div>
      <div class="fg"><label>מייל (לא חובה)</label><input type="email" id="fEmail" value="${esc(b.email)}"></div>
      <div class="three"><div class="fg"><label>מבוגרים</label>${stepper("fAd",b.adults,0)}</div><div class="fg"><label>ילדים</label>${stepper("fKi",b.kids,0)}</div><div class="fg"><label>תינוקות</label>${stepper("fBa",b.babies,0)}</div></div>
@@ -951,10 +955,11 @@ function openForm(id,pre){
     const list=allCustomers().filter(c=>byPhone?digits(c.phone).includes(qd):(c.name||"").includes(q)).slice(0,5);
     if(!list.length||(list.length===1&&(byPhone?digits(list[0].phone)===qd:list[0].name===q))){el.innerHTML="";return}
     el.innerHTML='<div class="sugg">'+list.map((c,i)=>`<div data-i="${i}">${esc(c.name)}${cTags(c)} <small>${esc(c.phone||"")}${c.city?" · "+esc(c.city):""}${c.count?" · "+c.count+" הזמנות":""}</small></div>`).join("")+"</div>";
-    el.querySelectorAll("[data-i]").forEach(d=>d.onclick=()=>{const c=list[+d.dataset.i];$("#fName").value=c.name||"";$("#fPhone").value=c.phone||"";$("#fEmail").value=c.email||"";$("#phSugg").innerHTML="";$("#nmSugg").innerHTML="";toast((rateOf(c.key)==="bad"?"⚠️ לקוח בעייתי: ":"לקוח חוזר: ")+c.name);setTimeout(syncRateFromCustomer,0);
+    el.querySelectorAll("[data-i]").forEach(d=>d.onclick=()=>{const c=list[+d.dataset.i];$("#fName").value=c.name||"";$("#fPhone").value=c.phone||"";{const ex2=custPhones(c).slice(1)[0]||"";if($("#fPhone2")){$("#fPhone2").value=ex2;if(ex2){$("#fPh2Wrap").style.display="";$("#fAddPh2").style.display="none"}}}$("#fEmail").value=c.email||"";$("#phSugg").innerHTML="";$("#nmSugg").innerHTML="";toast((rateOf(c.key)==="bad"?"⚠️ לקוח בעייתי: ":"לקוח חוזר: ")+c.name);setTimeout(syncRateFromCustomer,0);
       const hb=custBookings(c.key);$("#nmSugg").innerHTML=hb.length?`<div class="datesum" style="margin:6px 0 0">לקוח חוזר · ${hb.length} הזמנות · אחרונה ${dmyFull(hb[0][1].arrival)} ב${esc(unitName(hb[0][1].unitId))} (${money(hb[0][1].total)})</div>`:""});
   }
   $("#fPhone").oninput=e=>suggest("phSugg",e.target.value,true);
+  if($("#fAddPh2"))$("#fAddPh2").onclick=()=>{$("#fPh2Wrap").style.display="";$("#fAddPh2").style.display="none";$("#fPhone2").focus()};
   $("#fName").oninput=e=>suggest("nmSugg",e.target.value,false);
   $("#fCancel").onclick=closeSheet;
   let fRate=ex?rateOf(bKey(b)):"regular",fRateTouched=false;
@@ -980,7 +985,8 @@ function openForm(id,pre){
         adults:+$("#fAd").value||0,kids:+$("#fKi").value||0,babies:+$("#fBa").value||0,crib:$("#fCrib").checked,
         total:+$("#fTotal").value||0,discount:+$("#fDisc").value||0,deposit:+$("#fDep").value||0,payments:pays,receiptSent:$("#fRcpt").checked,
         status,source,board:$("#fBoard").value,internalNotes:$("#fInt").value.trim()});
-      data.customerId=digits(data.phone)?"p"+digits(data.phone):("n:"+name);
+      data.phone2=($("#fPhone2")&&$("#fPhone2").value.trim())||"";if(!data.phone2)delete data.phone2;
+      data.customerId=firstDigits(data.phone)?"p"+firstDigits(data.phone):("n:"+name);
       const sumP=pays.reduce((a,p)=>a+(+p.amount||0),0);
       if(sumP>data.total&&data.total>0&&!(await ask("סכום התשלומים ("+money(sumP)+") גבוה ממחיר ההזמנה ("+money(data.total)+"). לשמור בכל זאת?","שמור",true)))return;
       if(data.receiptSent&&sumP<data.total&&!(await ask("סומן 'נשלחה קבלה' אבל ההזמנה עוד לא שולמה במלואו – הסימון יבוטל. להמשיך?","המשך",true)))return;
@@ -1007,7 +1013,8 @@ function openForm(id,pre){
         for(const [k,x] of mem)if(!selUnits.includes(x.unitId)||x.unitId===mainU)await deleteBooking(k);
       }else
       await saveBooking(newId,data);
-      if(type==="booking"&&data.customerId.startsWith("p"))await saveCustomer(data.customerId,{name:data.guestName,phone:data.phone,email:data.email,updatedAt:data.updatedAt});
+      if(type==="booking"&&data.customerId.startsWith("p")){const cu=customers.get(data.customerId)||{};const ex=(cu.extraPhones||[]).slice();const have=custPhones({...cu,phone:data.phone});if(data.phone2&&!have.some(x=>digits(x)===digits(data.phone2)))ex.push(data.phone2);
+        await saveCustomer(data.customerId,{name:data.guestName,phone:data.phone,email:data.email,extraPhones:ex,updatedAt:data.updatedAt})}
       if(type==="booking"){const k=data.customerId||("n:"+data.guestName);const nt=$("#fRateNote").value.trim();if(fRate!==rateOf(k)||nt!==rateNoteOf(k))await saveRating(k,fRate,nt,{name:data.guestName,phone:data.phone})}
       toast(selUnits.length>1&&type==="booking"?("ההזמנה נשמרה על "+selUnits.length+" יחידות ✓"):(ex?"ההזמנה עודכנה":"ההזמנה נשמרה ✓"));
       openDetails(newId,true);
@@ -1056,7 +1063,7 @@ function openDetails(id,justSaved){
      <div class="box"><h4>יצירת קשר ואישור הזמנה</h4>
        <div>${esc(b.phone||"אין טלפון")}${b.email?" · "+esc(b.email):""}</div>
        <div class="acts">
-         ${(()=>{const ps=phones(b.phone);if(!ps.length)return "";const many=ps.length>1;return ps.map(ph=>`<a class="btn sm wa" href="https://wa.me/${waNum(ph)}?text=${encodeURIComponent(confirmText(b))}" target="_blank" rel="noopener">שלח אישור בוואטסאפ${many?" · "+esc(ph):""}</a>
+         ${(()=>{const ps=phones(b.phone,b.phone2);if(!ps.length)return "";const many=ps.length>1;return ps.map(ph=>`<a class="btn sm wa" href="https://wa.me/${waNum(ph)}?text=${encodeURIComponent(confirmText(b))}" target="_blank" rel="noopener">שלח אישור בוואטסאפ${many?" · "+esc(ph):""}</a>
          <a class="btn sm" href="tel:${digits(ph)}">📞 חיוג${many?" "+esc(ph):""}</a>`).join("")})()}
          <button class="btn sm" id="dCopy">העתק נוסח אישור</button>
        </div>
@@ -1302,7 +1309,7 @@ async function deleteTask(id){tasks.delete(id);updateTaskBadge();if(curView==="t
 async function saveBooking(id,data){dbBookings.set(id,data);rebuildBookings();renderCurrent();if(db){await db.doc("bookings/"+id).set(data)}}
 async function deleteBooking(id){const isOlr=(id in olrBookings)||olrSync.has(id);if(isOlr)dbBookings.set(id,{deleted:true});else dbBookings.delete(id);rebuildBookings();renderCurrent();
   if(db){if(isOlr)await db.doc("bookings/"+id).set({deleted:true,deletedAt:new Date().toISOString()});else await db.doc("bookings/"+id).delete()}}
-async function saveCustomer(id,data){const old=customers.get(id)||{};const n={...old,...data};if(old.name===n.name&&old.phone===n.phone&&old.email===n.email)return;customers.set(id,n);if(db){await db.doc("customers/"+id).set(n)}}
+async function saveCustomer(id,data){const old=customers.get(id)||{};const n={...old,...data};if(old.name===n.name&&old.phone===n.phone&&old.email===n.email&&JSON.stringify(old.extraPhones||[])===JSON.stringify(n.extraPhones||[]))return;customers.set(id,n);if(db){await db.doc("customers/"+id).set(n)}}
 async function saveSettings(){if(db){await db.doc("config/settings").set({units:units.map(u=>({id:u.id,name:u.name,type:u.type||""})),updatedAt:new Date().toISOString()})}}
 function updateWaBadge(){const b=document.querySelector('nav.tabs button[data-v="day"]');if(b)b.textContent=waReview.length?"הגעות ועזיבות 🔴"+waReview.length:"הגעות ועזיבות"}
 function banner(m){const b=$("#banner");b.textContent=m||"";b.style.display=m?"block":"none"}
