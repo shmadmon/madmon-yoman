@@ -68,7 +68,23 @@ Deno.serve(async (req) => {
       .map((p) => `${METHOD[p.method || ""] || "תשלום"} ${p.amount} ₪: ${String(p.note).trim()}`);
     const descParts = [String(b.notes || "").trim(), ...payNotes].filter(Boolean);
 
-    const phone = String(b.phone || "").trim();
+    // כרטיס הלקוח מהיומן (כתובת, עיר, ת.ז/ח.פ, מייל) – מהמסד, כך שזה עובד גם בגרסאות ישנות של האפליקציה
+    let cust: Record<string, any> = {};
+    const cid = String(b.customerId || "").trim();
+    if (cid) {
+      const { data: rows } = await sb.from("docs").select("collection,data").in("collection", ["olr_customers", "customers"]).eq("id", cid);
+      for (const c of ["olr_customers", "customers"]) {
+        const r = (rows || []).find((x: any) => x.collection === c);
+        if (r && r.data) cust = { ...cust, ...r.data };
+      }
+    }
+    const str = (v: unknown) => String(v ?? "").trim();
+    // טלפון ראשון בלבד (בצ'ק-אין לפעמים רשומים כמה מספרים בשדה אחד)
+    const firstPhone = (v: unknown) => (str(v).split(/[\/,;|\n]+|\s{2,}|\sאו\s/).map((x) => x.trim()).find((x) => x.replace(/\D/g, "").length >= 9) || str(v));
+    const phone = firstPhone(b.phone) || firstPhone(cust.phone);
+    const address = str(cust.address);
+    const city = str(cust.city);
+    const idNum = str(cust.idNum).replace(/[^\d]/g, "");
     const body = {
       Credentials: { CompanyID: companyId, APIKey: apiKey },
       Details: {
@@ -77,7 +93,10 @@ Deno.serve(async (req) => {
         Customer: {
           Name: String(b.guestName || "").trim() || "לקוח",
           Phone: phone || null,
-          EmailAddress: String(b.email || "").trim() || null,
+          EmailAddress: str(b.email) || str(cust.email) || null,
+          Address: address || null,
+          City: city || null,
+          CompanyNumber: idNum || null,
           SearchMode: phone ? 5 : 0, // לפי טלפון, כדי לא לפתוח כרטיס לקוח כפול
         },
         Description: descParts.length ? descParts.join("\n") : null,
@@ -115,3 +134,4 @@ Deno.serve(async (req) => {
     return reply({ ok: false, code: "exception", message: "תקלה בהפקת החשבונית" }, 500);
   }
 });
+
