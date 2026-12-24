@@ -906,7 +906,7 @@ function openForm(id,pre){
    <div id="guestPart" style="${isBlock?"display:none":""}">
    <div class="box"><h4>אורח</h4>
      <div class="fg"><label>טלפון</label><input type="tel" id="fPhone" inputmode="tel" value="${esc(b.phone)}" placeholder="050-0000000" autocomplete="off"><div id="phSugg"></div><div id="fPh2Wrap" style="margin-top:6px;${b.phone2?"":"display:none"}"><input type="tel" id="fPhone2" inputmode="tel" value="${esc(b.phone2||"")}" placeholder="טלפון נוסף"></div><button type="button" class="btn sm" id="fAddPh2" style="margin-top:6px;${b.phone2?"display:none":""}">+ טלפון נוסף</button></div>
-     <div class="fg"><label>שם המזמין</label><input type="text" id="fName" value="${esc(b.guestName)}" autocomplete="off"><div id="nmSugg"></div></div>
+     <div class="fg"><label style="display:flex;justify-content:space-between;align-items:center">שם המזמין${ex&&!isBlock?'<button type="button" class="btn sm" id="fCust" style="font-weight:400">👤 כרטיס לקוח</button>':""}</label><input type="text" id="fName" value="${esc(b.guestName)}" autocomplete="off"><div id="nmSugg"></div></div>
      <div class="fg"><label>מייל (לא חובה)</label><input type="email" id="fEmail" value="${esc(b.email)}"></div>
      <div class="three"><div class="fg"><label>מבוגרים</label>${stepper("fAd",b.adults,0)}</div><div class="fg"><label>ילדים</label>${stepper("fKi",b.kids,0)}</div><div class="fg"><label>תינוקות</label>${stepper("fBa",b.babies,0)}</div></div>
      <label class="chk"><input type="checkbox" id="fCrib" ${b.crib?"checked":""}>צריך לול</label>
@@ -987,6 +987,7 @@ function openForm(id,pre){
       const hb=custBookings(c.key);$("#nmSugg").innerHTML=hb.length?`<div class="datesum" style="margin:6px 0 0">לקוח חוזר · ${hb.length} הזמנות · אחרונה ${dmyFull(hb[0][1].arrival)} ב${esc(unitName(hb[0][1].unitId))} (${money(hb[0][1].total)})</div>`:""});
   }
   $("#fPhone").oninput=e=>suggest("phSugg",e.target.value,true);
+  if($("#fCust"))$("#fCust").onclick=()=>openCustomer(ex.customerId||("n:"+ex.guestName));
   if($("#fAddPh2"))$("#fAddPh2").onclick=()=>{$("#fPh2Wrap").style.display="";$("#fAddPh2").style.display="none";$("#fPhone2").focus()};
   $("#fName").oninput=e=>suggest("nmSugg",e.target.value,false);
   $("#fCancel").onclick=closeSheet;
